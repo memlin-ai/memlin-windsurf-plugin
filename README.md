@@ -21,10 +21,13 @@ manual scribe/sync commands.
   `memlin_read_memory`, and `memlin_get_document`.
 - **Rules:** full. Copy `.windsurfrules` into the project root.
 - **Commands:** via the `memlin` CLI (`memlin status`, `memlin sync`,
-  `memlin ask`, `memlin scribe`, etc.).
+  `memlin ask`, etc.).
 - **Sync:** via the `memlin` CLI.
-- **Scribe:** automatic through `post_cascade_response_with_transcript`; manual
-  via `memlin scribe` otherwise.
+- **Scribe:** automatic through `post_cascade_response_with_transcript`. To
+  capture by hand, ask Cascade to call the `memlin_capture_session` tool with
+  the conversation, or run `memlin scribe --file <path>` on a saved transcript.
+  Bare `memlin scribe` finds a session by itself only in Claude Code; here it
+  reads nothing, sends nothing and exits 2.
 - **Hooks:** `pre_user_prompt` runs session-start once per trajectory (plan
   sync, handoff auto-accept, heartbeat); guardrails for writes, commands, and
   MCP calls; plan sync after writes; and turn capture from Windsurf's

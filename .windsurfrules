@@ -13,7 +13,9 @@ goals as constraints, and validate against schemas.
 At session start, check for assigned handoffs with `memlin_list_handoffs`
 (target_agent_kind `windsurf`). If a handoff exists, read its
 `packet_markdown`, call `memlin_update_handoff` with action `accept`, and use
-the packet as the task brief. Mark it `complete` when finished.
+the packet as the task brief. Mark it `complete` when finished. To give back a
+handoff this session accepted and will not do, use action `release`: it goes
+back to waiting, and only the session that accepted it can release it.
 
 If the user asks to sync, sign in, query the workspace, or check Memlin status,
 use the `memlin` CLI in the terminal (installed on PATH by the plugin's
@@ -24,7 +26,10 @@ use the `memlin` CLI in the terminal (installed on PATH by the plugin's
 - `memlin status` — auth, bound account + project, sync state
 - `memlin sync` — bidirectional memory/skill sync
 - `memlin ask "<question>"` — natural-language query with citations
-- `memlin scribe` — extract decisions/memories from the session
+- `memlin scribe --file <path>` — extract decisions/memories from a saved
+  transcript file. Bare `memlin scribe` reads and sends nothing here; to
+  capture the current session, call the `memlin_capture_session` tool with
+  the conversation as its transcript
 - `memlin inbox` — review scribe proposals
 - `memlin help` — full categorized command list (every command, what each does)
 
