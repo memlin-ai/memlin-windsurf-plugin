@@ -7913,7 +7913,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs20 = __require("fs");
+    var fs21 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -7997,7 +7997,7 @@ var require_gray_matter = __commonJS({
       return stringify(file2, data2, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs20.readFileSync(filepath, "utf8");
+      const str2 = fs21.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -8492,16 +8492,23 @@ var init_current_work = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
-var REFERENCE_ONLY_TURN_PATTERNS;
+function isStatusRequest(task) {
+  return STATUS_REQUEST.test(task);
+}
+var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
+    init_goal_criteria();
+    init_current_work();
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we leave off)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
-      /^\s*(why|how|how so|where|when|what(?: is|'s)? next|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      STATUS_REQUEST,
       /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
     ];
   }
@@ -26295,6 +26302,7 @@ var init_auth_refusal = __esm({
 var companion_client_exports = {};
 __export(companion_client_exports, {
   CODEX_ADDITIONAL_CONTEXT_MAX_BYTES: () => CODEX_ADDITIONAL_CONTEXT_MAX_BYTES,
+  CODEX_CHECKPOINT_CONTEXT_MAX_BYTES: () => CODEX_CHECKPOINT_CONTEXT_MAX_BYTES,
   CODEX_HOOK_RESOLVE_PROFILE: () => CODEX_HOOK_RESOLVE_PROFILE,
   COMPANION_PROTOCOL: () => COMPANION_PROTOCOL,
   COMPANION_RESOLVE_TASK_MAX_CHARS: () => COMPANION_RESOLVE_TASK_MAX_CHARS,
@@ -26505,7 +26513,7 @@ async function companionForDelegation() {
 function resetCompanionClientCache() {
   socketDeadUntil = 0;
 }
-var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
+var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CODEX_CHECKPOINT_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
 var init_companion_client = __esm({
   "packages/plugin-core/dist/companion-client.js"() {
     "use strict";
@@ -26518,6 +26526,7 @@ var init_companion_client = __esm({
     COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
     CODEX_HOOK_RESOLVE_PROFILE = "codex-hook-v1:tokens=2200";
     CODEX_ADDITIONAL_CONTEXT_MAX_BYTES = 2200;
+    CODEX_CHECKPOINT_CONTEXT_MAX_BYTES = 6400;
     CONNECT_TIMEOUT_MS = 150;
     DEFAULT_CALL_TIMEOUT_MS = 1e3;
     CALL_TIMEOUTS = {
@@ -26903,7 +26912,7 @@ var init_workspace_binding = __esm({
 });
 
 // apps/windsurf-plugin/src/hooks/user-prompt-submit.ts
-import { promises as fs19 } from "node:fs";
+import { promises as fs20 } from "node:fs";
 import os21 from "node:os";
 import path26 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
@@ -27173,6 +27182,7 @@ function isContinuation(prompt, cwd, host, last, sessionId) {
   if (last.cwd !== cwd) return false;
   if (Date.now() - last.resolved_at > CONTINUITY_WINDOW_MS) return false;
   if (!last.had_content) return false;
+  if (isStatusRequest(prompt)) return false;
   const trimmed = prompt.trim();
   for (const re of CONTINUATION_PATTERNS) {
     if (re.test(trimmed)) return true;
@@ -28083,7 +28093,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.54";
+  cachedAgentVersion = "0.1.55";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30176,7 +30186,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 init_dist();
 import { execSync as execSync2 } from "node:child_process";
 import { createHash as createHash7 } from "node:crypto";
-import { promises as fs17, constants as fsConstants3 } from "node:fs";
+import { promises as fs18, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
@@ -30491,7 +30501,7 @@ init_workspace_binding();
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
 import { execFileSync as execFileSync4 } from "node:child_process";
-import { promises as fs16 } from "node:fs";
+import { promises as fs17 } from "node:fs";
 import path24 from "node:path";
 
 // node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
@@ -36144,7 +36154,7 @@ Parser.acorn = {
 
 // packages/plugin-core/dist/done-gate-checkouts.js
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { createReadStream, existsSync as existsSync4, realpathSync as realpathSync3 } from "node:fs";
+import { existsSync as existsSync4, promises as fs16, realpathSync as realpathSync3 } from "node:fs";
 import path23 from "node:path";
 
 // packages/plugin-core/dist/edit-activity.js
@@ -36169,6 +36179,9 @@ import {
 import os18 from "node:os";
 import path21 from "node:path";
 import { execFileSync as execFileSync2 } from "node:child_process";
+
+// packages/plugin-core/dist/done-gate-checkouts.js
+var MAX_RECORD_BYTES = 1024 * 1024;
 
 // packages/plugin-core/dist/done-gate.js
 var MAX_DONE_GATE_TAIL_BYTES = 4 * 1024 * 1024;
@@ -36349,7 +36362,7 @@ async function localCheckpointKey(cwd, sessionId) {
 init_atomic_rename();
 import { spawn as spawn3 } from "node:child_process";
 import crypto7 from "node:crypto";
-import { promises as fs18 } from "node:fs";
+import { promises as fs19 } from "node:fs";
 import path25 from "node:path";
 import os20 from "node:os";
 var PENDING_BUNDLE_MAX_AGE_MS = 10 * 60 * 1e3;
@@ -36408,7 +36421,7 @@ async function takePendingBundle(cwd, host, match) {
   } else {
     const indexFile = pendingBundleTurnIndexPath(cwd, host, match?.sessionId ?? null, generation);
     try {
-      const parsed = JSON.parse(await fs18.readFile(indexFile, "utf8"));
+      const parsed = JSON.parse(await fs19.readFile(indexFile, "utf8"));
       files = /^[a-f0-9]{64}\.json$/.test(parsed.file ?? "") ? [path25.join(spoolDir, parsed.file)] : [];
     } catch {
       files = [];
@@ -36419,19 +36432,19 @@ async function takePendingBundle(cwd, host, match) {
   for (const file2 of [...new Set(files)]) {
     let bundle;
     try {
-      await fs18.chmod(file2, 384).catch(() => {
+      await fs19.chmod(file2, 384).catch(() => {
       });
-      bundle = JSON.parse(await fs18.readFile(file2, "utf8"));
+      bundle = JSON.parse(await fs19.readFile(file2, "utf8"));
     } catch {
       continue;
     }
     if (typeof bundle !== "object" || bundle === null || typeof bundle.rendered !== "string" || bundle.rendered.length === 0 || typeof bundle.completed_at !== "number") {
-      await fs18.rm(file2, { force: true }).catch(() => {
+      await fs19.rm(file2, { force: true }).catch(() => {
       });
       continue;
     }
     if (Date.now() - bundle.completed_at > PENDING_BUNDLE_MAX_AGE_MS) {
-      await fs18.rm(file2, { force: true }).catch(() => {
+      await fs19.rm(file2, { force: true }).catch(() => {
       });
       continue;
     }
@@ -36448,8 +36461,8 @@ async function takePendingBundle(cwd, host, match) {
   if (!selected) return null;
   const claimed = `${selected.file}.${process.pid}.${Date.now()}.claim`;
   try {
-    await fs18.rename(selected.file, claimed);
-    await fs18.chmod(claimed, 384).catch(() => {
+    await fs19.rename(selected.file, claimed);
+    await fs19.chmod(claimed, 384).catch(() => {
     });
   } catch {
     return null;
@@ -36457,19 +36470,19 @@ async function takePendingBundle(cwd, host, match) {
   if (!explicitFile) {
     const indexFile = pendingBundleTurnIndexPath(cwd, host, match?.sessionId ?? null, generation);
     try {
-      const pointer = JSON.parse(await fs18.readFile(indexFile, "utf8"));
+      const pointer = JSON.parse(await fs19.readFile(indexFile, "utf8"));
       if (pointer.file === path25.basename(selected.file)) {
-        await fs18.rm(indexFile, { force: true });
+        await fs19.rm(indexFile, { force: true });
       }
     } catch {
     }
   }
   if (match?.task === void 0) {
     await Promise.all(
-      matches.slice(1).map(({ file: file2 }) => fs18.rm(file2, { force: true }).catch(() => void 0))
+      matches.slice(1).map(({ file: file2 }) => fs19.rm(file2, { force: true }).catch(() => void 0))
     );
   }
-  await fs18.rm(claimed, { force: true }).catch(() => {
+  await fs19.rm(claimed, { force: true }).catch(() => {
   });
   return contextGenerationMatches(identity, selected.bundle.context_generation) ? selected.bundle : null;
 }
@@ -36676,7 +36689,7 @@ function allow() {
 }
 async function hasToken() {
   try {
-    const raw = await fs19.readFile(
+    const raw = await fs20.readFile(
       path26.join(os21.homedir(), ".config", "memlin", "token.json"),
       "utf8"
     );

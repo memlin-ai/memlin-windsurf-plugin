@@ -8579,6 +8579,8 @@ var init_current_work = __esm({
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
+    init_goal_criteria();
+    init_current_work();
   }
 });
 
@@ -25939,6 +25941,7 @@ var init_dist = __esm({
 var companion_client_exports = {};
 __export(companion_client_exports, {
   CODEX_ADDITIONAL_CONTEXT_MAX_BYTES: () => CODEX_ADDITIONAL_CONTEXT_MAX_BYTES,
+  CODEX_CHECKPOINT_CONTEXT_MAX_BYTES: () => CODEX_CHECKPOINT_CONTEXT_MAX_BYTES,
   CODEX_HOOK_RESOLVE_PROFILE: () => CODEX_HOOK_RESOLVE_PROFILE,
   COMPANION_PROTOCOL: () => COMPANION_PROTOCOL,
   COMPANION_RESOLVE_TASK_MAX_CHARS: () => COMPANION_RESOLVE_TASK_MAX_CHARS,
@@ -26149,7 +26152,7 @@ async function companionForDelegation() {
 function resetCompanionClientCache() {
   socketDeadUntil = 0;
 }
-var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
+var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CODEX_CHECKPOINT_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
 var init_companion_client = __esm({
   "packages/plugin-core/dist/companion-client.js"() {
     "use strict";
@@ -26162,6 +26165,7 @@ var init_companion_client = __esm({
     COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
     CODEX_HOOK_RESOLVE_PROFILE = "codex-hook-v1:tokens=2200";
     CODEX_ADDITIONAL_CONTEXT_MAX_BYTES = 2200;
+    CODEX_CHECKPOINT_CONTEXT_MAX_BYTES = 6400;
     CONNECT_TIMEOUT_MS = 150;
     DEFAULT_CALL_TIMEOUT_MS = 1e3;
     CALL_TIMEOUTS = {
@@ -27311,7 +27315,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.54";
+  cachedAgentVersion = "0.1.55";
   return cachedAgentVersion;
 }
 function agentCapabilities() {

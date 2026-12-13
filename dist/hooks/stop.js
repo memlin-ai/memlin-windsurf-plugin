@@ -7913,7 +7913,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs17 = __require("fs");
+    var fs18 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -7997,7 +7997,7 @@ var require_gray_matter = __commonJS({
       return stringify(file2, data2, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs17.readFileSync(filepath, "utf8");
+      const str2 = fs18.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -8817,16 +8817,20 @@ var init_current_work = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
-var REFERENCE_ONLY_TURN_PATTERNS;
+var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
+    init_goal_criteria();
+    init_current_work();
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we leave off)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
-      /^\s*(why|how|how so|where|when|what(?: is|'s)? next|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      STATUS_REQUEST,
       /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
     ];
   }
@@ -26746,6 +26750,7 @@ var init_auth_refusal = __esm({
 var companion_client_exports = {};
 __export(companion_client_exports, {
   CODEX_ADDITIONAL_CONTEXT_MAX_BYTES: () => CODEX_ADDITIONAL_CONTEXT_MAX_BYTES,
+  CODEX_CHECKPOINT_CONTEXT_MAX_BYTES: () => CODEX_CHECKPOINT_CONTEXT_MAX_BYTES,
   CODEX_HOOK_RESOLVE_PROFILE: () => CODEX_HOOK_RESOLVE_PROFILE,
   COMPANION_PROTOCOL: () => COMPANION_PROTOCOL,
   COMPANION_RESOLVE_TASK_MAX_CHARS: () => COMPANION_RESOLVE_TASK_MAX_CHARS,
@@ -26956,7 +26961,7 @@ async function companionForDelegation() {
 function resetCompanionClientCache() {
   socketDeadUntil = 0;
 }
-var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
+var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CODEX_CHECKPOINT_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
 var init_companion_client = __esm({
   "packages/plugin-core/dist/companion-client.js"() {
     "use strict";
@@ -26969,6 +26974,7 @@ var init_companion_client = __esm({
     COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
     CODEX_HOOK_RESOLVE_PROFILE = "codex-hook-v1:tokens=2200";
     CODEX_ADDITIONAL_CONTEXT_MAX_BYTES = 2200;
+    CODEX_CHECKPOINT_CONTEXT_MAX_BYTES = 6400;
     CONNECT_TIMEOUT_MS = 150;
     DEFAULT_CALL_TIMEOUT_MS = 1e3;
     CALL_TIMEOUTS = {
@@ -28460,7 +28466,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.54";
+  cachedAgentVersion = "0.1.55";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30336,7 +30342,7 @@ function startLightWorker(cwd, payload) {
 init_dist();
 import { execSync as execSync2 } from "node:child_process";
 import { createHash as createHash6 } from "node:crypto";
-import { promises as fs16, constants as fsConstants3 } from "node:fs";
+import { promises as fs17, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
@@ -30651,7 +30657,7 @@ init_workspace_binding();
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { promises as fs13 } from "node:fs";
+import { promises as fs14 } from "node:fs";
 import path20 from "node:path";
 
 // node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
@@ -36307,7 +36313,7 @@ function parse6(input, options2) {
 
 // packages/plugin-core/dist/done-gate-checkouts.js
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { createReadStream, existsSync as existsSync3, realpathSync as realpathSync3 } from "node:fs";
+import { existsSync as existsSync3, promises as fs13, realpathSync as realpathSync3 } from "node:fs";
 import path19 from "node:path";
 
 // packages/plugin-core/dist/edit-activity.js
@@ -36537,17 +36543,24 @@ function literal3(node) {
 function toolDeliveryLocations(name, input, cwd) {
   const tool = name.split(".").at(-1)?.toLowerCase() ?? "";
   const data2 = typeof input === "object" && input ? input : {};
-  const directory = typeof data2.workdir === "string" ? data2.workdir : typeof data2.cwd === "string" ? data2.cwd : cwd;
-  const files = editedPathsFromHook(tool, typeof input === "string" ? { input } : data2);
+  const workdir = data2.workdir ?? data2.cwd ?? data2.Cwd;
+  const directory = typeof workdir === "string" ? path19.resolve(cwd, workdir) : cwd;
+  const shell = [
+    "exec_command",
+    "shell_command",
+    "bash",
+    "shell",
+    "powershell",
+    "run_command"
+  ].includes(tool);
+  const command = data2.cmd ?? data2.command ?? data2.CommandLine;
+  const files = shell ? typeof command === "string" && /^\s*apply_patch\s+<<-?\s*['"]?\w+['"]?\s*\n/.test(command) ? editedPathsFromHook("apply_patch", { input: command }) : [] : editedPathsFromHook(tool, typeof input === "string" ? { input } : data2);
   const locations = files.map((file2) => ({ path: path19.resolve(directory, file2), file: true }));
-  if (["exec_command", "shell_command", "bash", "shell", "run_command"].includes(tool)) {
-    const command = data2.cmd ?? data2.command ?? data2.CommandLine;
-    if (typeof command === "string") {
-      const gitMutation = /^\s*git\s+(?:-C\s+("[^"$`]+"|'[^']+'|[^\s$`;&|]+)\s+)?(?:add|commit|merge|cherry-pick|rebase|am|apply|reset|checkout|switch)\b/g;
-      for (const match of command.matchAll(gitMutation)) {
-        const argument = match[1]?.replace(/^(['"])(.*)\1$/, "$2");
-        locations.push({ path: path19.resolve(directory, argument || "."), file: false });
-      }
+  if (shell && typeof command === "string") {
+    const gitMutation = /^\s*git\s+(?:-C\s+("[^"$`]+"|'[^']+'|[^\s$`;&|]+)\s+)?(?:add|commit|merge|cherry-pick|rebase|am|apply|reset|checkout|switch)\b/g;
+    for (const match of command.matchAll(gitMutation)) {
+      const argument = match[1]?.replace(/^(['"])(.*)\1$/, "$2");
+      locations.push({ path: path19.resolve(directory, argument || "."), file: false });
     }
   }
   return locations;
@@ -36622,10 +36635,16 @@ function codeDeliveryLocations(code, cwd) {
   }
 }
 function eventDeliveryLocations(event, cwd) {
+  if (!event || typeof event !== "object") return [];
   const row = event;
+  if (row.type === "api-request-blob" || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly)
+    return [];
   const locations = [];
-  if (row.message?.role === "assistant" && Array.isArray(row.message.content)) {
-    for (const block of row.message.content) {
+  const message = row.message ?? row;
+  if (message.isMeta || message.isCompactSummary || message.isVisibleInTranscriptOnly || ["summary", "analysis"].includes(message.channel ?? row.channel ?? ""))
+    return [];
+  if (message.role === "assistant" && Array.isArray(message.content)) {
+    for (const block of message.content) {
       if (block?.type === "tool_use" && typeof block.name === "string")
         locations.push(...toolDeliveryLocations(block.name, block.input, cwd));
     }
@@ -36634,7 +36653,10 @@ function eventDeliveryLocations(event, cwd) {
   if (row.type === "response_item" && typeof payload?.name === "string") {
     if (payload.type === "function_call" && typeof payload.arguments === "string") {
       try {
-        locations.push(...toolDeliveryLocations(payload.name, JSON.parse(payload.arguments), cwd));
+        const args = JSON.parse(payload.arguments);
+        if (payload.name.split(".").at(-1) === "exec" && typeof args?.code === "string")
+          locations.push(...codeDeliveryLocations(args.code, cwd));
+        else locations.push(...toolDeliveryLocations(payload.name, args, cwd));
       } catch {
       }
     } else if (payload.type === "custom_tool_call" && typeof payload.input === "string") {
@@ -36645,20 +36667,52 @@ function eventDeliveryLocations(event, cwd) {
   }
   return locations;
 }
-async function transcriptDeliveryLocations(file2, cwd) {
+var MAX_LOCATIONS = 4096;
+var MAX_CHECKOUTS = 32;
+var MAX_RECORD_BYTES = 1024 * 1024;
+function knownLargeNonTool(bytes, needUser) {
+  const prefix = bytes.toString("utf8", 0, 2048);
+  const outer = /^\s*\{\s*(?:"timestamp"\s*:\s*"[^"]*"\s*,\s*)?(?:"ordinal"\s*:\s*\d+\s*,\s*)?"type"\s*:\s*"([^"]+)"/.exec(
+    prefix
+  );
+  if (!outer) return false;
+  const type = outer[1];
+  if (type === "compacted" || type === "api-request-blob") return true;
+  if (type !== "response_item" && type !== "event_msg") return false;
+  const payload = /^\s*,\s*"payload"\s*:\s*\{\s*"type"\s*:\s*"([^"]+)"/.exec(
+    prefix.slice(outer[0].length)
+  );
+  if (!payload) return false;
+  if (type === "event_msg") return payload[1] === "item_completed";
+  return payload[1] === "function_call_output" || payload[1] === "custom_tool_call_output" || payload[1] === "message" && !needUser;
+}
+async function transcriptDeliveryLocations(file2, cwd, inspectUser) {
   const locations = /* @__PURE__ */ new Map();
-  const stream = createReadStream(file2, { encoding: "utf8", highWaterMark: 64 * 1024 });
-  let pending = "";
-  let skipping = false;
+  let handle;
+  const chunk = Buffer.allocUnsafe(MAX_RECORD_BYTES);
+  const pending = Buffer.allocUnsafe(MAX_RECORD_BYTES);
+  let length = 0;
   let complete = true;
-  let bytes = 0;
   const toolRecord = /"type"\s*:\s*"(?:function_call|custom_tool_call|tool_use)"/;
-  const consume = (line) => {
-    if (!toolRecord.test(line)) return;
+  const consume = () => {
+    const bytes = pending.subarray(0, Math.min(length, MAX_RECORD_BYTES));
+    const oversized = length > MAX_RECORD_BYTES;
+    length = 0;
+    if (oversized) {
+      if (!knownLargeNonTool(bytes, Boolean(inspectUser))) complete = false;
+      return;
+    }
+    if (!bytes.includes('"function_call"') && !bytes.includes('"custom_tool_call"') && !bytes.includes('"tool_use"') && !(inspectUser && (bytes.includes('"user"') || bytes.includes('"userMessage"') || bytes.includes('"user_message"'))))
+      return;
+    const line = bytes.toString("utf8");
+    const hasTool = toolRecord.test(line);
     try {
-      for (const location of eventDeliveryLocations(JSON.parse(line), cwd)) {
+      const event = JSON.parse(line);
+      inspectUser?.(event);
+      if (!hasTool) return;
+      for (const location of eventDeliveryLocations(event, cwd)) {
         locations.set(`${location.file}:${location.path}`, location);
-        if (locations.size > 512) {
+        if (locations.size > MAX_LOCATIONS) {
           complete = false;
           return;
         }
@@ -36668,33 +36722,32 @@ async function transcriptDeliveryLocations(file2, cwd) {
     }
   };
   try {
-    for await (const chunk of stream) {
-      bytes += Buffer.byteLength(chunk);
-      if (bytes > 256 * 1024 * 1024 || !complete) {
+    handle = await fs13.open(file2, "r");
+    let total = 0;
+    while (complete) {
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      if (!bytesRead) break;
+      total += bytesRead;
+      if (total > 4 * 1024 ** 3) {
         complete = false;
         break;
       }
-      for (const [index, part] of chunk.split("\n").entries()) {
-        if (index > 0) {
-          if (!skipping) consume(pending);
-          pending = "";
-          skipping = false;
-        }
-        if (!skipping) {
-          pending += part;
-          if (pending.length > 1024 * 1024) {
-            if (toolRecord.test(pending)) complete = false;
-            pending = "";
-            skipping = true;
-          }
-        }
+      const block = chunk.subarray(0, bytesRead);
+      for (let start = 0; start < bytesRead && complete; ) {
+        const newline = block.indexOf(10, start);
+        const end = newline < 0 ? bytesRead : newline;
+        if (length < MAX_RECORD_BYTES) block.copy(pending, length, start, end);
+        length += end - start;
+        if (newline >= 0) consume();
+        start = end + 1;
       }
     }
-    if (!skipping) consume(pending);
+    if (length && complete) consume();
   } catch {
     complete = false;
   } finally {
-    stream.destroy();
+    await handle?.close().catch(() => {
+    });
   }
   return { locations: [...locations.values()], complete };
 }
@@ -36721,35 +36774,70 @@ function commonDirectory(cwd) {
     return null;
   }
 }
-function deliveryCheckouts(cwd, locations, complete) {
+function allIgnored(files, cwd) {
+  try {
+    const ignored = execFileSync2("git", ["check-ignore", "-z", "--stdin"], {
+      cwd,
+      encoding: "utf8",
+      input: files.join("\0") + "\0",
+      stdio: ["pipe", "pipe", "ignore"],
+      timeout: 1e3
+    });
+    const matches = new Set(ignored.split("\0"));
+    return files.every((file2) => matches.has(file2));
+  } catch {
+    return false;
+  }
+}
+function deliveryCheckouts(cwd, locations, complete, strict = false) {
   const fallback = git(["rev-parse", "--show-toplevel"], cwd) || cwd;
+  const unverified = () => {
+    if (strict) throw new Error("the full set of edited checkouts could not be verified");
+    return [fallback];
+  };
+  if (!complete) return unverified();
   const origin = repositoryRemote(fallback);
   const common2 = commonDirectory(fallback);
-  const roots = /* @__PURE__ */ new Set();
+  const roots = [];
   const directories = /* @__PURE__ */ new Map();
-  const related = /* @__PURE__ */ new Map([[fallback, true]]);
-  if (!complete) return [fallback];
+  const checkouts = /* @__PURE__ */ new Map();
   const unique = new Map(
     locations.map((location) => [`${location.file}:${location.path}`, location])
   );
-  if (unique.size > 512) return [fallback];
+  if (unique.size > MAX_LOCATIONS) return unverified();
   for (const location of unique.values()) {
     let dir = location.file ? path19.dirname(location.path) : location.path;
     while (!existsSync3(dir) && path19.dirname(dir) !== dir) dir = path19.dirname(dir);
-    if (!directories.has(dir)) directories.set(dir, git(["rev-parse", "--show-toplevel"], dir));
+    try {
+      dir = realpathSync3(dir);
+    } catch {
+      return unverified();
+    }
+    while (path19.dirname(dir) !== dir && !existsSync3(path19.join(dir, ".git")))
+      dir = path19.dirname(dir);
+    if (!directories.has(dir)) {
+      if (directories.size >= MAX_CHECKOUTS * 2) return unverified();
+      directories.set(dir, git(["rev-parse", "--show-toplevel"], dir));
+    }
     const root = directories.get(dir);
-    if (!root) continue;
-    if (location.file && git(["check-ignore", "--", location.path], root)) continue;
-    if (!related.has(root))
-      related.set(
-        root,
-        Boolean(common2 && commonDirectory(root) === common2) || Boolean(origin && repositoryRemote(root) === origin)
-      );
-    if (!related.get(root)) continue;
-    roots.add(root);
-    if (roots.size > 16) return [fallback];
+    if (!root) {
+      if (existsSync3(path19.join(dir, ".git"))) return unverified();
+      continue;
+    }
+    if (!location.file) checkouts.set(root, null);
+    else {
+      if (!checkouts.has(root)) checkouts.set(root, []);
+      checkouts.get(root)?.push(location.path);
+    }
   }
-  return roots.size ? [...roots] : [fallback];
+  for (const [root, files] of checkouts) {
+    if (root !== fallback && !(common2 && commonDirectory(root) === common2) && !(origin && repositoryRemote(root) === origin))
+      continue;
+    if (files && allIgnored(files, root)) continue;
+    roots.push(root);
+    if (roots.length > MAX_CHECKOUTS) return unverified();
+  }
+  return roots.length ? roots : [fallback];
 }
 
 // packages/plugin-core/dist/done-gate.js
@@ -36767,7 +36855,7 @@ async function readMarker(cwd) {
   for (let i = 0; i < 40; i += 1) {
     const file2 = path20.join(dir, ".memlin", "enforce-done-deployed.json");
     try {
-      const raw = await fs13.readFile(file2, "utf8");
+      const raw = await fs14.readFile(file2, "utf8");
       const parsed = JSON.parse(raw);
       const deploymentEvidence = Array.isArray(parsed.deploymentEvidence) ? parsed.deploymentEvidence.filter(
         (item) => item && typeof item.name === "string" && typeof item.tag === "string" && Array.isArray(item.paths) && item.paths.every((p) => typeof p === "string" && p.length > 0)
@@ -36827,7 +36915,7 @@ async function readTranscript(transcriptPath, cwd) {
   let complete = true;
   let handle;
   try {
-    handle = await fs13.open(transcriptPath, "r");
+    handle = await fs14.open(transcriptPath, "r");
     const stat = await handle.stat();
     if (!stat.isFile()) return null;
     if (stat.size <= MAX_DONE_GATE_TAIL_BYTES) {
@@ -36862,41 +36950,37 @@ ${tailLines}`;
   let lastAssistantText = "";
   const userTexts = [];
   let baselineCommit = null;
-  let locations = [];
+  const locations = [];
   for (const line of raw.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+    if (Buffer.byteLength(trimmed) > MAX_RECORD_BYTES) complete = false;
     let ev;
     try {
       ev = JSON.parse(trimmed);
     } catch {
+      complete = false;
       continue;
     }
+    if (!ev || typeof ev !== "object") continue;
     const row = ev;
     if (!baselineCommit && row.type === "session_meta") {
       const commit = row.payload?.git?.commit_hash;
       if (typeof commit === "string" && commit) baselineCommit = commit;
     }
-    const msg = row.message;
     if (complete) locations.push(...eventDeliveryLocations(ev, cwd));
-    if (msg?.role === "assistant") {
+    const msg = parseTranscriptTurn(ev);
+    if (msg) {
       const chunk = contentText(msg.content);
-      if (chunk.trim()) lastAssistantText = chunk;
-    } else if (msg?.role === "user") {
-      const chunk = contentText(msg.content);
-      if (chunk.trim()) userTexts.push(chunk);
+      if (msg.role === "assistant" && chunk.trim()) lastAssistantText = chunk;
+      if (msg.role === "user" && chunk.trim()) userTexts.push(chunk);
     }
     const payload = row.payload;
-    if (row.type === "response_item" && payload?.type === "message") {
-      const chunk = contentText(payload.content);
-      if (payload.role === "assistant" && chunk.trim()) lastAssistantText = chunk;
-      if (payload.role === "user" && chunk.trim()) userTexts.push(chunk);
-    } else if (row.type === "event_msg" && payload?.type === "user_message") {
+    if (row.type === "event_msg" && payload?.type === "user_message") {
       const chunk = typeof payload.message === "string" ? payload.message : "";
       if (chunk.trim()) userTexts.push(chunk);
     }
   }
-  if (!complete) ({ locations, complete } = await transcriptDeliveryLocations(transcriptPath, cwd));
   return { lastAssistantText, userTexts, baselineCommit, locations, complete };
 }
 function git2(args, cwd) {
@@ -36994,7 +37078,7 @@ function checkoutReasons(cfg, snapshot, cwd, strict, selectedCheckout = false) {
   }
   const branchOutput = git2(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
   const branch = branchOutput || "HEAD";
-  const status = git2(["status", "--porcelain"], cwd);
+  const status = git2(["--no-optional-locks", "status", "--porcelain"], cwd);
   const merged = mergedIntoBase(cfg.base, cwd);
   const onMain = branch === "main" || branch === "master";
   const unpushed = onMain && Boolean(git2(["rev-list", `${cfg.base}..HEAD`], cwd));
@@ -37034,23 +37118,33 @@ async function enforceDoneMeansDeployed(payload) {
       ) : null;
     }
     const text2 = payload.last_assistant_message?.trim() || snapshot.lastAssistantText;
-    const deliveryRequested = snapshot.userTexts.some(
-      (userText) => DELIVERY_REQUEST.test(userText)
-    );
+    let deliveryRequested = snapshot.userTexts.some((userText) => DELIVERY_REQUEST.test(userText));
+    const claim = !payload.stop_hook_active && text2 && !HONEST.test(text2) && !OVERRIDE.test(text2) && (CLAIM.test(text2) || HARD.test(text2));
+    if (!claim && !cfg.strict) return null;
+    if (!snapshot.complete) {
+      const inspectUser = cfg.strict && !deliveryRequested ? (event) => {
+        if (deliveryRequested) return;
+        const row = event;
+        const msg = parseTranscriptTurn(event);
+        if (msg?.role === "user")
+          deliveryRequested = DELIVERY_REQUEST.test(contentText(msg.content));
+        else if (row?.type === "event_msg" && row.payload?.type === "user_message")
+          deliveryRequested = DELIVERY_REQUEST.test(row.payload.message ?? "");
+      } : void 0;
+      Object.assign(snapshot, await transcriptDeliveryLocations(transcript, cwd, inspectUser));
+      if (!snapshot.complete && cfg.strict)
+        return strictBlock(["the full set of edited checkouts could not be verified"], cfg.base);
+    }
     if (cfg.strict && deliveryRequested) {
-      const why2 = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete).flatMap(
+      const why2 = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete, true).flatMap(
         (root) => checkoutReasons(cfg, snapshot, root, true).map((reason2) => `${root}: ${reason2}`)
       );
       if (why2.length > 0) return strictBlock(why2, cfg.base);
       return null;
     }
-    if (payload.stop_hook_active) return null;
-    if (!text2) return null;
-    if (HONEST.test(text2)) return null;
-    if (OVERRIDE.test(text2)) return null;
-    if (!CLAIM.test(text2) && !HARD.test(text2)) return null;
+    if (!claim) return null;
     const startingRoot = git2(["rev-parse", "--show-toplevel"], cwd) || cwd;
-    const why = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete).flatMap(
+    const why = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete, cfg.strict).flatMap(
       (root) => checkoutReasons(cfg, snapshot, root, false, root !== startingRoot).map(
         (reason2) => `${root}: ${reason2}`
       )
@@ -37072,7 +37166,7 @@ Override (deliberate): include [skip-done-gate] in your message to ship-anyway t
 
 // packages/plugin-core/dist/heartbeat.js
 import crypto5 from "node:crypto";
-import { promises as fs14 } from "node:fs";
+import { promises as fs15 } from "node:fs";
 import os16 from "node:os";
 import path21 from "node:path";
 var DEFAULT_THROTTLE_MS = 6e4;
@@ -37083,7 +37177,7 @@ function statePath(cwd, host) {
 }
 async function recentlySent(file2, throttleMs) {
   try {
-    const raw = await fs14.readFile(file2, "utf8");
+    const raw = await fs15.readFile(file2, "utf8");
     const parsed = JSON.parse(raw);
     return typeof parsed.sent_at === "number" && Date.now() - parsed.sent_at < throttleMs;
   } catch {
@@ -37117,7 +37211,7 @@ async function recordInstallHeartbeat(cwd, reason, opts = {}) {
           requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
           maxRetries: 0
         });
-        await fs14.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
+        await fs15.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
         log(`${host} activity recorded: ${reason}`);
       },
       HEARTBEAT_REQUEST_TIMEOUT_MS,
@@ -37277,7 +37371,7 @@ function attributeAppliedItems(agentMessage, replay) {
 
 // packages/plugin-core/dist/state.js
 init_atomic_rename();
-import { promises as fs15 } from "node:fs";
+import { promises as fs16 } from "node:fs";
 import path22 from "node:path";
 import os17 from "node:os";
 import crypto6 from "node:crypto";
@@ -37285,16 +37379,16 @@ var STATE_FILE = path22.join(os17.homedir(), ".config", "memlin", "state.json");
 var EMPTY = { documents: {} };
 async function readState() {
   try {
-    const raw = await fs15.readFile(STATE_FILE, "utf8");
+    const raw = await fs16.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
   } catch {
     return { ...EMPTY };
   }
 }
 async function writeState(state) {
-  await fs15.mkdir(path22.dirname(STATE_FILE), { recursive: true });
+  await fs16.mkdir(path22.dirname(STATE_FILE), { recursive: true });
   const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-  await fs15.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
+  await fs16.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
   await atomicRename(tmp, STATE_FILE);
 }
 var LOCK_DIR = `${STATE_FILE}.lock`;
@@ -37303,17 +37397,17 @@ var LOCK_WAIT_MS = 2e3;
 var LOCK_RETRY_MS = 50;
 async function acquireStateLock() {
   const deadline = Date.now() + LOCK_WAIT_MS;
-  await fs15.mkdir(path22.dirname(LOCK_DIR), { recursive: true }).catch(() => {
+  await fs16.mkdir(path22.dirname(LOCK_DIR), { recursive: true }).catch(() => {
   });
   for (; ; ) {
     try {
-      await fs15.mkdir(LOCK_DIR);
+      await fs16.mkdir(LOCK_DIR);
       return true;
     } catch {
       try {
-        const stat = await fs15.stat(LOCK_DIR);
+        const stat = await fs16.stat(LOCK_DIR);
         if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs15.rmdir(LOCK_DIR).catch(() => {
+          await fs16.rmdir(LOCK_DIR).catch(() => {
           });
           continue;
         }
@@ -37326,7 +37420,7 @@ async function acquireStateLock() {
   }
 }
 async function releaseStateLock() {
-  await fs15.rmdir(LOCK_DIR).catch(() => {
+  await fs16.rmdir(LOCK_DIR).catch(() => {
   });
 }
 async function updateState(mutate) {
@@ -37624,7 +37718,7 @@ var MAX_SCRIBE_TRANSCRIPT_BYTES = 8 * 1024 * 1024;
 async function readTranscriptTail(transcriptPath, maxBytes) {
   let handle;
   try {
-    handle = await fs16.open(transcriptPath, fsConstants3.O_RDONLY | fsConstants3.O_NOFOLLOW);
+    handle = await fs17.open(transcriptPath, fsConstants3.O_RDONLY | fsConstants3.O_NOFOLLOW);
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
     const readSize = Math.min(stat.size, maxBytes);
@@ -38175,6 +38269,37 @@ function workingMemoryPath(sessionId) {
   return `sessions/${sessionId}/working.md`;
 }
 var WORKING_MEMORY_MAX_CHARS = 2400;
+var REPORT_HEADING = "## Agent progress (unverified)";
+var REPORT_LIMIT = 600;
+function progressExcerpt(text2) {
+  const tail = text2.slice(-REPORT_LIMIT);
+  const start = text2.length <= REPORT_LIMIT ? 0 : tail.indexOf("\n") + 1;
+  if (!start && text2.length > REPORT_LIMIT) return null;
+  const report = tail.slice(start).trim();
+  if (!report || /^(?:>|~~~|```)/m.test(report) || /(?:~~~|```)/.test(text2)) return null;
+  const acknowledgement = /^(?:(?:next(?: step)?|plan|progress)\s*(?:is(?: to)?|[:—-])\s*)?(?:keep going|continue|(?:keep |still )?working on it|nothing (?:has )?failed(?: in the checks)?(?: so far)?)[.!]*$/i;
+  if (acknowledgement.test(report)) return null;
+  const signal = /^(?:[-*+] |\d{1,2}[.)] )?[*_]{0,2}(?:evidence|progress|checked|verified|remaining|next(?: step)?|blocked(?: on| by)?|blocker|complete when|done when|completion criteria|work item|plan|workflow)\b[*_]*[ :—-]+\S/im;
+  const result = /\b(?:passed|failed|outstanding|still pending|remains? to be|left to (?:check|verify|do))\b/i;
+  const reversal = /^(?:correction|retraction)[: —-]+\S|\bfailed[.!]*$/i;
+  return signal.test(report) || reversal.test(report) || report.length >= 30 && result.test(report) ? report : null;
+}
+function checkpointAgentText(raw) {
+  const text2 = redactSecretShapes(raw).redacted.trim();
+  return progressExcerpt(text2) ?? (text2.length > 700 ? text2.slice(0, 699) + "\u2026" : text2);
+}
+function priorReport(body) {
+  const lines = body?.split("\n");
+  const start = lines?.indexOf(REPORT_HEADING) ?? -1;
+  if (!lines || start < 0 || lines.slice(0, start).includes("## Latest exchange")) return null;
+  const quotes = [];
+  for (const line of lines.slice(start + 2)) {
+    if (!line.startsWith("> ")) break;
+    quotes.push(line.slice(2));
+  }
+  const report = quotes.join("\n");
+  return report && report.length <= REPORT_LIMIT ? redactSecretShapes(report).redacted : null;
+}
 function buildWorkingMemoryContent(input) {
   const updatedAt = input.updatedAt ?? (/* @__PURE__ */ new Date()).toISOString();
   const lines = [
@@ -38263,13 +38388,28 @@ function buildWorkingMemoryContent(input) {
     lines.push("## Current task", "", safeText(task, taskRoom), "");
   }
   const user = redact((input.userMessage ?? "").trim());
-  const agent = redact((input.agentMessage ?? "").trim());
+  const asReport = (text2) => text2.replace(/</g, "&lt;");
+  const agent = captured ? checkpointAgentText(input.agentMessage ?? "") : redact((input.agentMessage ?? "").trim());
+  const report = captured?.objective && !captured.uncertain && !agent.endsWith("\u2026") ? progressExcerpt(agent) : null;
+  const progress = report ?? input.retainedReport;
+  let includedReport = false;
+  if (progress && captured?.objective && !captured.uncertain) {
+    const quoted = asReport(redact(progress)).split(/\r?\n/).map((line) => "> " + line);
+    const addition = [REPORT_HEADING, "", ...quoted, ""];
+    if ([...lines, ...addition].join("\n").length <= WORKING_MEMORY_MAX_CHARS) {
+      lines.push(...addition);
+      includedReport = true;
+    }
+  }
   const exchangeRoom = WORKING_MEMORY_MAX_CHARS - lines.join("\n").length - 50;
-  if ((user || agent) && (!captured || exchangeRoom > 50)) {
+  if (!(report && includedReport) && (captured ? agent && exchangeRoom > 50 : user || agent)) {
     lines.push("## Latest exchange", "");
     if (user && !captured) lines.push(`**User:** ${safeText(user, 600)}`, "");
     if (agent)
-      lines.push(`**Agent:** ${safeText(agent, captured ? Math.min(200, exchangeRoom) : 700)}`, "");
+      lines.push(
+        `**Agent:** ${safeText(asReport(agent), captured ? Math.min(200, exchangeRoom) : 700)}`,
+        ""
+      );
   }
   if (!task && !user && !agent) {
     lines.push("_No task or exchange captured yet for this session._", "");
@@ -38300,7 +38440,7 @@ async function writeSessionWorkingMemory(api, input) {
   const enqueued = input.inputs && !input.replayOnly ? await input.inputs.enqueue({
     source: input.source,
     userMessage: input.userMessage,
-    agentMessage: input.agentMessage
+    agentMessage: checkpointAgentText(input.agentMessage)
   }) : null;
   let queued = await input.inputs?.pendingInputs() ?? [];
   if (input.verifiedInputIds) {
@@ -38409,6 +38549,8 @@ async function writeSessionWorkingMemory(api, input) {
   await assertWritable();
   let sessionContext = custom3?.session_context === void 0 ? null : SessionContextSchema.parse(custom3.session_context);
   if (input.restart) sessionContext = null;
+  const before = sessionContext;
+  let retained = !!before?.objective && !before.uncertain;
   const turns = queued.length ? queued.map((item) => item.userMessage) : [redactSecretShapes(input.userMessage).redacted.trim()];
   const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
   const hashMessage = (text2) => createHash6("sha256").update(text2).digest("hex");
@@ -38423,6 +38565,7 @@ async function writeSessionWorkingMemory(api, input) {
       turn,
       hashMessage(turn)
     );
+    retained = false;
     afterClear = i + 1;
     cancelled = true;
   }
@@ -38454,6 +38597,7 @@ async function writeSessionWorkingMemory(api, input) {
         messageHash
       );
       const action = SessionContextProposalSchema.parse(result2.proposal).action;
+      retained &&= action === "retain" && sessionContext.corrections.length === before?.corrections.length;
       cancelled = action === "clear" || cancelled && action === "retain";
     } catch (error40) {
       if (isCaptureRefusal(error40)) throw error40;
@@ -38470,7 +38614,15 @@ async function writeSessionWorkingMemory(api, input) {
     throw new Error("A new owner objective or cancellation is required");
   if (input.inputs && sessionContext?.uncertain)
     throw new Error("Queued owner input capture is unconfirmed");
+  let retainedReport = retained && !sessionContext?.uncertain ? priorReport(previousContent) : null;
+  if (referenceOnly && !cancelled && !input.restart && !recoverablePending) {
+    for (const item of queued.slice(0, -1)) {
+      if (!item.agentMessage.endsWith("\u2026"))
+        retainedReport = progressExcerpt(item.agentMessage) ?? retainedReport;
+    }
+  }
   const content = buildWorkingMemoryContent({
+    retainedReport,
     sessionId: input.sessionId,
     task: [...remaining].reverse().find((turn) => !isReference(turn)) ?? null,
     userMessage: input.userMessage,

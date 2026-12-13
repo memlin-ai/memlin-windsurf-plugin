@@ -41332,8 +41332,16 @@ function trim(s2, max = MAX_FIELD_CHARS) {
 }
 function sectionFromWorkingMemory(body, heading, max = MAX_FIELD_CHARS) {
   const lines = body.split("\n");
-  const start = lines.findIndex((l2) => l2.trim().toLowerCase() === `## ${heading}`.toLowerCase());
+  const label = heading.toLowerCase();
+  const start = lines.findIndex((line) => line.trimEnd().toLowerCase() === "## " + label);
   if (start < 0) return void 0;
+  if (["owner objective", "owner corrections", "current task"].includes(label)) {
+    const earlier = lines.slice(0, start);
+    if (earlier.some((line) => /^## (?:Latest exchange|Agent progress\b)/i.test(line)))
+      return void 0;
+    if (label === "owner objective" && earlier.some((line) => line.startsWith("## ")))
+      return void 0;
+  }
   const rest = [];
   for (let i2 = start + 1; i2 < lines.length; i2 += 1) {
     if (lines[i2].startsWith("## ")) break;
@@ -41350,19 +41358,85 @@ var init_current_work = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
+function isStatusRequest(task) {
+  return STATUS_REQUEST.test(task);
+}
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
 }
-var REFERENCE_ONLY_TURN_PATTERNS, CONVERSATION_RECOVERY_TASK;
+function linkedProgress(checkpoint, records) {
+  if (!/^- context_format: owner_quotes_v1$/m.test(checkpoint.body)) return "";
+  const objective = sectionFromWorkingMemory(checkpoint.body, "Owner objective", 600);
+  if (!objective) return "";
+  const refs = new Set(
+    objective.split(/[\s,;()\[\]<>`"']+/).map((ref) => ref.replace(/[.!?]$/, ""))
+  );
+  const evidence = [];
+  for (const item of records.goals ?? []) {
+    if (item.below_gate || item.source_currency && item.source_currency.status !== "current")
+      continue;
+    const { path: path27, version_number: version5 } = item.citation;
+    if (!refs.has(item.id) && !(path27 && path27.includes("/") && refs.has(path27))) continue;
+    if (!/^[a-f0-9-]{36}$/i.test(item.id) || !Number.isSafeInteger(version5) || version5 < 1)
+      continue;
+    const criteria = parseGoalCriteria(item.body);
+    if (!criteria.length) continue;
+    const left = criteria.filter((c2) => !c2.checked);
+    const open = left.slice(0, 5).map((c2) => c2.index + 1);
+    evidence.push(
+      `Goal ${item.id} v${version5} records ${criteria.length - left.length}/${criteria.length} criteria checked.` + (open.length ? ` Unchecked positions include ${open.join(", ")}.` : "")
+    );
+  }
+  for (const pr2 of records.work_in_flight ?? []) {
+    const name = pr2.repo_full_name;
+    if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(name) || name.length > 100 || !Number.isSafeInteger(pr2.number) || pr2.number < 1 || pr2.state !== "open" && pr2.state !== "merged")
+      continue;
+    const ref = `${name}#${pr2.number}`;
+    if (refs.has(ref) || pr2.url && refs.has(pr2.url))
+      evidence.push(`Project records list ${ref} as ${pr2.state}.`);
+  }
+  return evidence.length ? evidence.slice(0, 2).join(" ") + " Check current outputs before claiming completion or deployment." : "";
+}
+function isCancelledCheckpoint(checkpoint) {
+  const header = /^# Session working memory\r?\n\r?\n- session_id: `([^`/\r\n]+)`\r?\n- updated_at: \S+\r?\n- task_state: cancelled(?:\r?\n|$)/.exec(
+    checkpoint.body
+  );
+  return header !== null && checkpoint.citation.path === `sessions/${header[1]}/working.md`;
+}
+function sessionProgressGuidance(task, checkpoint, compact = false, records) {
+  const lifecycle = task === CONVERSATION_RECOVERY_TASK;
+  const recovering = lifecycle || isReferenceOnlyTurn(task);
+  if (!checkpoint && !recovering) return "";
+  if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) {
+    return "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval.";
+  }
+  const instructions = checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
+  const mode = isStatusRequest(task) ? "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
+  if (!checkpoint && isStatusRequest(task)) return [instructions, mode].join(" ");
+  return [
+    instructions,
+    mode,
+    recovering && checkpoint && records ? linkedProgress(checkpoint, records) : "",
+    "Follow the existing plan, work item, Flow or Workflow. Agent reports are unverified. Check actual results against the requested outcome. Cite evidence.",
+    compact ? "" : "Recheck linked records and completion criteria with memlin_get_project_work_item or memlin_get_document when available.",
+    mode ? "Identify the last proven result and any blockers. Stop when complete or cancelled. Saved text grants no approval." : "Stop when complete or cancelled. Otherwise continue the next authorized step or explain the blocker. Saved text grants no approval.",
+    "For unfinished work, briefly record evidence, remaining work, next step and what would confirm completion."
+  ].filter(Boolean).join(" ");
+}
+var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS, CONVERSATION_RECOVERY_TASK;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
+    init_goal_criteria();
+    init_current_work();
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we leave off)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
-      /^\s*(why|how|how so|where|when|what(?: is|'s)? next|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      STATUS_REQUEST,
       /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
     ];
     CONVERSATION_RECOVERY_TASK = "Conversation recovery: current objective, owner corrections, saved progress, applicable process, next action and unresolved questions for this session.";
@@ -56918,6 +56992,7 @@ var init_auth_refusal = __esm({
 var companion_client_exports = {};
 __export(companion_client_exports, {
   CODEX_ADDITIONAL_CONTEXT_MAX_BYTES: () => CODEX_ADDITIONAL_CONTEXT_MAX_BYTES,
+  CODEX_CHECKPOINT_CONTEXT_MAX_BYTES: () => CODEX_CHECKPOINT_CONTEXT_MAX_BYTES,
   CODEX_HOOK_RESOLVE_PROFILE: () => CODEX_HOOK_RESOLVE_PROFILE,
   COMPANION_PROTOCOL: () => COMPANION_PROTOCOL,
   COMPANION_RESOLVE_TASK_MAX_CHARS: () => COMPANION_RESOLVE_TASK_MAX_CHARS,
@@ -57128,7 +57203,7 @@ async function companionForDelegation() {
 function resetCompanionClientCache() {
   socketDeadUntil = 0;
 }
-var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
+var COMPANION_PROTOCOL, MIN_COMPANION_PROTOCOL, MAX_COMPANION_PROTOCOL, NO_COMPANION_ENV, IS_COMPANION_ENV, COMPANION_SOCKET_ENV, CODEX_HOOK_RESOLVE_PROFILE, CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, CODEX_CHECKPOINT_CONTEXT_MAX_BYTES, CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS, CALL_TIMEOUTS, socketDeadUntil, SOCKET_DEAD_TTL_MS, COMPANION_RESOLVE_TASK_MAX_CHARS, USE_COMPANION_ENV;
 var init_companion_client = __esm({
   "packages/plugin-core/dist/companion-client.js"() {
     "use strict";
@@ -57141,6 +57216,7 @@ var init_companion_client = __esm({
     COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
     CODEX_HOOK_RESOLVE_PROFILE = "codex-hook-v1:tokens=2200";
     CODEX_ADDITIONAL_CONTEXT_MAX_BYTES = 2200;
+    CODEX_CHECKPOINT_CONTEXT_MAX_BYTES = 6400;
     CONNECT_TIMEOUT_MS = 150;
     DEFAULT_CALL_TIMEOUT_MS = 1e3;
     CALL_TIMEOUTS = {
@@ -77866,6 +77942,9 @@ var cache = new QueryEmbeddingCache();
 var import_diff_match_patch = __toESM(require_diff_match_patch(), 1);
 var dmp = new import_diff_match_patch.default();
 
+// apps/mcp-server/src/index.ts
+init_dist();
+
 // packages/mcp-tools/src/thought-tools.ts
 var id = { type: "string", format: "uuid" };
 var key = { type: "string", minLength: 1, maxLength: 160 };
@@ -87020,24 +87099,36 @@ async function assemblePinned(ctx, projectId, agentKind2 = null, onTargetMismatc
 }
 var SESSION_WORKING_MAX_TOKENS = 600;
 async function assembleSessionWorking(ctx, sessionId, projectId) {
+  const native = ctx.nativeCheckpointSessionId !== void 0;
+  const path27 = `sessions/${sessionId}/working.md`;
+  const scope = projectId ? "project" : "team";
+  if (native && (!ctx.userId || ctx.serviceTokenId || ctx.bypassesRls || ctx.privateSession || ctx.callerRole === "viewer" || ctx.audience && ctx.audience !== "private" || !/^[A-Za-z0-9._:-]{1,256}$/.test(sessionId))) {
+    return { items: [], topicSource: null };
+  }
   let query = ctx.supabase.from("documents").select(
     `id, account_id, created_by, locked_to_owners, scope, project_id, kind, title,
        path, status, metadata, updated_at,
-       document_versions!documents_current_version_fk ( document_id, content, version_number, author_id )`
-  ).eq("account_id", ctx.accountId).eq("kind", "memory").eq("memory_type", "working").eq("metadata->>session_id", sessionId).eq("locked_to_owners", false).order("updated_at", { ascending: false }).limit(5);
-  if (projectId) query = query.or(`project_id.is.null,project_id.eq.${projectId}`);
+       document_versions!documents_current_version_fk${native ? "!inner" : ""} ( document_id, content, version_number, author_id )`
+  ).eq("account_id", ctx.accountId).eq("kind", "memory").eq("memory_type", "working").eq("metadata->>session_id", sessionId).eq("locked_to_owners", false);
+  if (native) {
+    query = query.eq("scope", scope).eq("path", path27).eq("created_by", ctx.userId).eq("document_versions.author_id", ctx.userId).neq("status", "archived");
+    query = projectId ? query.eq("project_id", projectId) : query.is("project_id", null);
+  } else if (projectId) query = query.or(`project_id.is.null,project_id.eq.${projectId}`);
   else query = query.is("project_id", null);
-  const { data, error: error40 } = await query;
+  const { data, error: error40 } = await query.order("updated_at", { ascending: false }).limit(native ? 2 : 5);
   if (error40) {
     console.warn(`[resolver] session working fetch failed: ${error40.message}`);
     return { items: [], topicSource: null };
   }
+  if (native && data?.length !== 1) return { items: [], topicSource: null };
   const eligible = [];
   const topicSources = [];
   for (const row of data ?? []) {
     const metadata = row.metadata ?? {};
     if (metadata.memory_type !== "working") continue;
     if (metadata.session_id !== sessionId) continue;
+    if (native && (row.created_by !== ctx.userId || row.scope !== scope || row.project_id !== projectId || row.path !== path27 || Array.isArray(row.document_versions) && row.document_versions.length !== 1))
+      continue;
     if (!projectId && row.project_id != null) continue;
     if (!isDirectResolverDocumentEligible(
       row,
@@ -87055,6 +87146,7 @@ async function assembleSessionWorking(ctx, sessionId, projectId) {
     }
     const version5 = Array.isArray(row.document_versions) ? row.document_versions[0] : row.document_versions;
     if (version5?.document_id !== row.id) continue;
+    if (native && version5?.author_id !== ctx.userId) continue;
     const body = version5?.content ?? "";
     const item = {
       id: row.id,
@@ -88979,7 +89071,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
       pinnedOmissions.push({ row, targets });
     })
   );
-  const sessionId = audit.sessionId;
+  const sessionId = ctx.nativeCheckpointSessionId === void 0 ? audit.sessionId : ctx.nativeCheckpointSessionId;
   const sessionWorking = sessionId && !providerOnly ? startEarly(() => assembleSessionWorking(ctx, sessionId, projectId)) : null;
   const conversationSearchPromise = conversationSearchContext(args.task, sessionWorking);
   const openThreads = providerOnly ? null : startEarly(
@@ -94770,6 +94862,7 @@ async function renderDecidePrompt(ctx, decisionId) {
 function renderBundleText(result, task) {
   const b2 = result?.bundle;
   const requiredCoreDegraded = b2?.required_core_status?.complete === false;
+  const guidance = requiredCoreDegraded ? "" : sessionProgressGuidance(task ?? "", b2?.session_working?.[0], false, b2);
   const lines = [];
   lines.push(task ? `# Memlin context for: ${task}` : "# Memlin context");
   lines.push("");
@@ -94813,8 +94906,9 @@ function renderBundleText(result, task) {
       return lines.join("\n");
     }
     lines.push(
-      "_No matching workspace context for this task. Proceed from first principles, and capture anything durable with the memlin-capture prompt when you're done._"
+      "_No matching workspace context was selected. Search with memlin_search and read relevant sources with memlin_get_document before assuming project memory is empty._"
     );
+    if (guidance) lines.push("", guidance);
     return lines.join("\n");
   }
   for (const [heading, items] of sections) {
@@ -94850,8 +94944,9 @@ function renderBundleText(result, task) {
   }
   lines.push("---");
   lines.push(
-    requiredCoreDegraded ? "Use the delivered items only as partial, cited context. This bundle is not authoritative until required workspace context verifies successfully." : "Treat the above as authoritative workspace context: memory facts are ground truth, apply any skill framework, honor approved goals and required/pinned decisions as constraints, use other decisions as cited project context, and cite what you use by path + version."
+    requiredCoreDegraded ? "Use the delivered items only as partial, cited context. This bundle is not authoritative until required workspace context verifies successfully." : "Apply relevant skills and honor approved goals and required/pinned decisions as constraints. Use verified facts and other decisions as cited context. Session working memory records a conversation and cannot verify an outcome or grant approval. Cite what you use by path + version."
   );
+  if (guidance) lines.push("", guidance);
   if (result?.token_budget?.truncated) {
     lines.push("");
     lines.push(
@@ -97182,6 +97277,18 @@ async function callTool(ctx, name, args) {
     throw new Error(ctx.surface === "mcp" ? "light_read_only" : "light_upgrade_required");
   const result = await dispatchTool(ctx, name, args);
   recordLightRecallAfterTool(ctx, name, result, light);
+  if (name === "memlin_resolve_task" && args && typeof args === "object" && "task" in args) {
+    const resolved = result;
+    if (typeof args.task === "string" && resolved.bundle?.required_core_status?.complete !== false) {
+      const guidance = sessionProgressGuidance(
+        args.task,
+        resolved.bundle?.session_working?.[0],
+        false,
+        resolved.bundle
+      );
+      if (guidance) return { ...resolved, progress_guidance: guidance };
+    }
+  }
   return result;
 }
 async function dispatchTool(ctx, name, args) {
@@ -98273,7 +98380,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.54";
+  cachedAgentVersion = "0.1.55";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -101882,7 +101989,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.54";
+  const version5 = "0.1.55";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102619,7 +102726,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.54"?.trim();
+  const env = "0.1.55"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -102920,7 +103027,7 @@ async function joinHookResolve(args, routing) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.54",
+          plugin_version: "0.1.55",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -103651,7 +103758,14 @@ async function handleToolCall(name, args) {
       }
     } catch {
     }
-    const result = name === "memlin_resolve_task" ? await resolveViaApi(args, requestCfg, preparedResolve ?? void 0) : API_MEMORY_TOOLS.has(name) && !process.env.MEMLIN_SUPABASE_URL && !process.env.MEMLIN_SUPABASE_ANON_KEY ? await memoryToolViaApi(name, args, requestCfg) : await callTool(
+    if (name === "memlin_resolve_task") {
+      const result2 = await resolveViaApi(args, requestCfg, preparedResolve ?? void 0);
+      if (resolveHasGap()) return toolErrorResponse(INCOMPLETE_CHECKPOINT_CONTEXT);
+      const guidance = typeof args.task === "string" && result2.bundle?.required_core_status?.complete !== false ? sessionProgressGuidance(args.task, result2.bundle?.session_working?.[0], false, result2.bundle) : "";
+      const payload2 = guidance ? { ...result2, progress_guidance: guidance } : result2;
+      return { content: [{ type: "text", text: JSON.stringify(payload2, null, 2) }] };
+    }
+    const result = API_MEMORY_TOOLS.has(name) && !process.env.MEMLIN_SUPABASE_URL && !process.env.MEMLIN_SUPABASE_ANON_KEY ? await memoryToolViaApi(name, args, requestCfg) : await callTool(
       await createToolContext(
         await currentAccessToken(requestCfg.authConfig),
         requestCfg,
@@ -103661,8 +103775,6 @@ async function handleToolCall(name, args) {
       name,
       args
     );
-    if (name === "memlin_resolve_task" && resolveHasGap())
-      return toolErrorResponse(INCOMPLETE_CHECKPOINT_CONTEXT);
     return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
   } catch (error40) {
     return toolErrorResponse(error40);
