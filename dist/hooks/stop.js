@@ -41,6 +41,47 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
+// packages/plugin-core/dist/atomic-rename.js
+import { promises as fs } from "node:fs";
+import path from "node:path";
+async function renameWithRetry(from, to, rename) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error40) {
+      const code = error40.code;
+      if (attempt >= MAX_ATTEMPTS || !code || !RETRYABLE_CODES.has(code)) throw error40;
+      const cap = Math.min(BASE_DELAY_MS * 2 ** (attempt - 1), MAX_DELAY_MS);
+      const delay2 = cap / 2 + Math.random() * (cap / 2);
+      await new Promise((resolve) => setTimeout(resolve, delay2));
+    }
+  }
+}
+async function atomicRename(from, to, dependencies = {}) {
+  const rename = dependencies.rename ?? fs.rename;
+  const queueKey = path.resolve(to);
+  const previous = renameQueues.get(queueKey) ?? Promise.resolve();
+  const run = previous.catch(() => void 0).then(() => renameWithRetry(from, to, rename));
+  renameQueues.set(queueKey, run);
+  try {
+    await run;
+  } finally {
+    if (renameQueues.get(queueKey) === run) renameQueues.delete(queueKey);
+  }
+}
+var RETRYABLE_CODES, MAX_ATTEMPTS, BASE_DELAY_MS, MAX_DELAY_MS, renameQueues;
+var init_atomic_rename = __esm({
+  "packages/plugin-core/dist/atomic-rename.js"() {
+    "use strict";
+    RETRYABLE_CODES = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+    MAX_ATTEMPTS = 10;
+    BASE_DELAY_MS = 10;
+    MAX_DELAY_MS = 100;
+    renameQueues = /* @__PURE__ */ new Map();
+  }
+});
+
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/helpers/util.js
 var util, objectUtil, ZodParsedType, getParsedType;
 var init_util = __esm({
@@ -75,10 +116,10 @@ var init_util = __esm({
           return obj[e];
         });
       };
-      util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object2) => {
+      util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object3) => {
         const keys = [];
-        for (const key in object2) {
-          if (Object.prototype.hasOwnProperty.call(object2, key)) {
+        for (const key in object3) {
+          if (Object.prototype.hasOwnProperty.call(object3, key)) {
             keys.push(key);
           }
         }
@@ -134,15 +175,15 @@ var init_util = __esm({
       "map",
       "set"
     ]);
-    getParsedType = (data) => {
-      const t = typeof data;
+    getParsedType = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "undefined":
           return ZodParsedType.undefined;
         case "string":
           return ZodParsedType.string;
         case "number":
-          return Number.isNaN(data) ? ZodParsedType.nan : ZodParsedType.number;
+          return Number.isNaN(data2) ? ZodParsedType.nan : ZodParsedType.number;
         case "boolean":
           return ZodParsedType.boolean;
         case "function":
@@ -152,22 +193,22 @@ var init_util = __esm({
         case "symbol":
           return ZodParsedType.symbol;
         case "object":
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return ZodParsedType.array;
           }
-          if (data === null) {
+          if (data2 === null) {
             return ZodParsedType.null;
           }
-          if (data.then && typeof data.then === "function" && data.catch && typeof data.catch === "function") {
+          if (data2.then && typeof data2.then === "function" && data2.catch && typeof data2.catch === "function") {
             return ZodParsedType.promise;
           }
-          if (typeof Map !== "undefined" && data instanceof Map) {
+          if (typeof Map !== "undefined" && data2 instanceof Map) {
             return ZodParsedType.map;
           }
-          if (typeof Set !== "undefined" && data instanceof Set) {
+          if (typeof Set !== "undefined" && data2 instanceof Set) {
             return ZodParsedType.set;
           }
-          if (typeof Date !== "undefined" && data instanceof Date) {
+          if (typeof Date !== "undefined" && data2 instanceof Date) {
             return ZodParsedType.date;
           }
           return ZodParsedType.object;
@@ -453,8 +494,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path17, errorMaps, issueData } = params;
-      const fullPath = [...path17, ...issueData.path || []];
+      const { data: data2, path: path24, errorMaps, issueData } = params;
+      const fullPath = [...path24, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -469,7 +510,7 @@ var init_parseUtil = __esm({
       let errorMessage = "";
       const maps = errorMaps.filter((m) => !!m).slice().reverse();
       for (const map2 of maps) {
-        errorMessage = map2(fullIssue, { data, defaultError: errorMessage }).message;
+        errorMessage = map2(fullIssue, { data: data2, defaultError: errorMessage }).message;
       }
       return {
         ...issueData,
@@ -607,11 +648,11 @@ function datetimeRegex(args) {
   regex = `${regex}(${opts.join("|")})`;
   return new RegExp(`^${regex}$`);
 }
-function isValidIP(ip, version2) {
-  if ((version2 === "v4" || !version2) && ipv4Regex.test(ip)) {
+function isValidIP(ip, version3) {
+  if ((version3 === "v4" || !version3) && ipv4Regex.test(ip)) {
     return true;
   }
-  if ((version2 === "v6" || !version2) && ipv6Regex.test(ip)) {
+  if ((version3 === "v6" || !version3) && ipv6Regex.test(ip)) {
     return true;
   }
   return false;
@@ -638,11 +679,11 @@ function isValidJWT(jwt2, alg) {
     return false;
   }
 }
-function isValidCidr(ip, version2) {
-  if ((version2 === "v4" || !version2) && ipv4CidrRegex.test(ip)) {
+function isValidCidr(ip, version3) {
+  if ((version3 === "v4" || !version3) && ipv4CidrRegex.test(ip)) {
     return true;
   }
-  if ((version2 === "v6" || !version2) && ipv6CidrRegex.test(ip)) {
+  if ((version3 === "v6" || !version3) && ipv6CidrRegex.test(ip)) {
     return true;
   }
   return false;
@@ -726,26 +767,26 @@ function createZodEnum(values, params) {
     ...processCreateParams(params)
   });
 }
-function cleanParams(params, data) {
-  const p = typeof params === "function" ? params(data) : typeof params === "string" ? { message: params } : params;
+function cleanParams(params, data2) {
+  const p = typeof params === "function" ? params(data2) : typeof params === "string" ? { message: params } : params;
   const p2 = typeof p === "string" ? { message: p } : p;
   return p2;
 }
 function custom(check2, _params = {}, fatal) {
   if (check2)
-    return ZodAny.create().superRefine((data, ctx) => {
-      const r = check2(data);
+    return ZodAny.create().superRefine((data2, ctx) => {
+      const r = check2(data2);
       if (r instanceof Promise) {
         return r.then((r2) => {
           if (!r2) {
-            const params = cleanParams(_params, data);
+            const params = cleanParams(_params, data2);
             const _fatal = params.fatal ?? fatal ?? true;
             ctx.addIssue({ code: "custom", ...params, fatal: _fatal });
           }
         });
       }
       if (!r) {
-        const params = cleanParams(_params, data);
+        const params = cleanParams(_params, data2);
         const _fatal = params.fatal ?? fatal ?? true;
         ctx.addIssue({ code: "custom", ...params, fatal: _fatal });
       }
@@ -762,11 +803,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path17, key) {
+      constructor(parent, value, path24, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path17;
+        this._path = path24;
         this._key = key;
       }
       get path() {
@@ -840,13 +881,13 @@ var init_types = __esm({
         const result = this._parse(input);
         return Promise.resolve(result);
       }
-      parse(data, params) {
-        const result = this.safeParse(data, params);
+      parse(data2, params) {
+        const result = this.safeParse(data2, params);
         if (result.success)
           return result.data;
         throw result.error;
       }
-      safeParse(data, params) {
+      safeParse(data2, params) {
         const ctx = {
           common: {
             issues: [],
@@ -856,13 +897,13 @@ var init_types = __esm({
           path: params?.path || [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType(data)
+          data: data2,
+          parsedType: getParsedType(data2)
         };
-        const result = this._parseSync({ data, path: ctx.path, parent: ctx });
+        const result = this._parseSync({ data: data2, path: ctx.path, parent: ctx });
         return handleResult(ctx, result);
       }
-      "~validate"(data) {
+      "~validate"(data2) {
         const ctx = {
           common: {
             issues: [],
@@ -871,12 +912,12 @@ var init_types = __esm({
           path: [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType(data)
+          data: data2,
+          parsedType: getParsedType(data2)
         };
         if (!this["~standard"].async) {
           try {
-            const result = this._parseSync({ data, path: [], parent: ctx });
+            const result = this._parseSync({ data: data2, path: [], parent: ctx });
             return isValid(result) ? {
               value: result.value
             } : {
@@ -892,19 +933,19 @@ var init_types = __esm({
             };
           }
         }
-        return this._parseAsync({ data, path: [], parent: ctx }).then((result) => isValid(result) ? {
+        return this._parseAsync({ data: data2, path: [], parent: ctx }).then((result) => isValid(result) ? {
           value: result.value
         } : {
           issues: ctx.common.issues
         });
       }
-      async parseAsync(data, params) {
-        const result = await this.safeParseAsync(data, params);
+      async parseAsync(data2, params) {
+        const result = await this.safeParseAsync(data2, params);
         if (result.success)
           return result.data;
         throw result.error;
       }
-      async safeParseAsync(data, params) {
+      async safeParseAsync(data2, params) {
         const ctx = {
           common: {
             issues: [],
@@ -914,10 +955,10 @@ var init_types = __esm({
           path: params?.path || [],
           schemaErrorMap: this._def.errorMap,
           parent: null,
-          data,
-          parsedType: getParsedType(data)
+          data: data2,
+          parsedType: getParsedType(data2)
         };
-        const maybeAsyncResult = this._parse({ data, path: ctx.path, parent: ctx });
+        const maybeAsyncResult = this._parse({ data: data2, path: ctx.path, parent: ctx });
         const result = await (isAsync(maybeAsyncResult) ? maybeAsyncResult : Promise.resolve(maybeAsyncResult));
         return handleResult(ctx, result);
       }
@@ -938,8 +979,8 @@ var init_types = __esm({
             ...getIssueProperties(val)
           });
           if (typeof Promise !== "undefined" && result instanceof Promise) {
-            return result.then((data) => {
-              if (!data) {
+            return result.then((data2) => {
+              if (!data2) {
                 setError();
                 return false;
               } else {
@@ -1005,7 +1046,7 @@ var init_types = __esm({
         this["~standard"] = {
           version: 1,
           vendor: "zod",
-          validate: (data) => this["~validate"](data)
+          validate: (data2) => this["~validate"](data2)
         };
       }
       optional() {
@@ -1402,7 +1443,7 @@ var init_types = __esm({
         return { status: status.value, value: input.data };
       }
       _regex(regex, validation, message) {
-        return this.refinement((data) => regex.test(data), {
+        return this.refinement((data2) => regex.test(data2), {
           validation,
           code: ZodIssueCode.invalid_string,
           ...errorUtil.errToObj(message)
@@ -2837,9 +2878,9 @@ var init_types = __esm({
         return this._def.options;
       }
     };
-    ZodUnion.create = (types, params) => {
+    ZodUnion.create = (types2, params) => {
       return new ZodUnion({
-        options: types,
+        options: types2,
         typeName: ZodFirstPartyTypeKind.ZodUnion,
         ...processCreateParams(params)
       });
@@ -3539,8 +3580,8 @@ var init_types = __esm({
           return INVALID;
         }
         const promisified = ctx.parsedType === ZodParsedType.promise ? ctx.data : Promise.resolve(ctx.data);
-        return OK(promisified.then((data) => {
-          return this._def.type.parseAsync(data, {
+        return OK(promisified.then((data2) => {
+          return this._def.type.parseAsync(data2, {
             path: ctx.path,
             errorMap: ctx.common.contextualErrorMap
           });
@@ -3734,12 +3775,12 @@ var init_types = __esm({
     ZodDefault = class extends ZodType {
       _parse(input) {
         const { ctx } = this._processInputParams(input);
-        let data = ctx.data;
+        let data2 = ctx.data;
         if (ctx.parsedType === ZodParsedType.undefined) {
-          data = this._def.defaultValue();
+          data2 = this._def.defaultValue();
         }
         return this._def.innerType._parse({
-          data,
+          data: data2,
           path: ctx.path,
           parent: ctx
         });
@@ -3834,9 +3875,9 @@ var init_types = __esm({
     ZodBranded = class extends ZodType {
       _parse(input) {
         const { ctx } = this._processInputParams(input);
-        const data = ctx.data;
+        const data2 = ctx.data;
         return this._def.type._parse({
-          data,
+          data: data2,
           path: ctx.path,
           parent: ctx
         });
@@ -3903,13 +3944,13 @@ var init_types = __esm({
     ZodReadonly = class extends ZodType {
       _parse(input) {
         const result = this._def.innerType._parse(input);
-        const freeze = (data) => {
-          if (isValid(data)) {
-            data.value = Object.freeze(data.value);
+        const freeze = (data2) => {
+          if (isValid(data2)) {
+            data2.value = Object.freeze(data2.value);
           }
-          return data;
+          return data2;
         };
-        return isAsync(result) ? result.then((data) => freeze(data)) : freeze(result);
+        return isAsync(result) ? result.then((data2) => freeze(data2)) : freeze(result);
       }
       unwrap() {
         return this._def.innerType;
@@ -3965,7 +4006,7 @@ var init_types = __esm({
     })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
     instanceOfType = (cls, params = {
       message: `Input not instance of ${cls.name}`
-    }) => custom((data) => data instanceof cls, params);
+    }) => custom((data2) => data2 instanceof cls, params);
     stringType = ZodString.create;
     numberType = ZodNumber.create;
     nanType = ZodNaN.create;
@@ -4504,7 +4545,7 @@ var init_brand_guidelines = __esm({
 // node_modules/.pnpm/kind-of@6.0.3/node_modules/kind-of/index.js
 var require_kind_of = __commonJS({
   "node_modules/.pnpm/kind-of@6.0.3/node_modules/kind-of/index.js"(exports2, module2) {
-    var toString = Object.prototype.toString;
+    var toString2 = Object.prototype.toString;
     module2.exports = function kindOf(val) {
       if (val === void 0) return "undefined";
       if (val === null) return "null";
@@ -4516,7 +4557,7 @@ var require_kind_of = __commonJS({
       if (type === "function") {
         return isGeneratorFn(val) ? "generatorfunction" : "function";
       }
-      if (isArray(val)) return "array";
+      if (isArray2(val)) return "array";
       if (isBuffer(val)) return "buffer";
       if (isArguments(val)) return "arguments";
       if (isDate(val)) return "date";
@@ -4561,7 +4602,7 @@ var require_kind_of = __commonJS({
       if (isGeneratorObj(val)) {
         return "generator";
       }
-      type = toString.call(val);
+      type = toString2.call(val);
       switch (type) {
         case "[object Object]":
           return "object";
@@ -4580,7 +4621,7 @@ var require_kind_of = __commonJS({
     function ctorName(val) {
       return typeof val.constructor === "function" ? val.constructor.name : null;
     }
-    function isArray(val) {
+    function isArray2(val) {
       if (Array.isArray) return Array.isArray(val);
       return val instanceof Array;
     }
@@ -4637,7 +4678,7 @@ var require_extend_shallow = __commonJS({
   "node_modules/.pnpm/extend-shallow@2.0.1/node_modules/extend-shallow/index.js"(exports2, module2) {
     "use strict";
     var isObject2 = require_is_extendable();
-    module2.exports = function extend2(o) {
+    module2.exports = function extend3(o) {
       if (!isObject2(o)) {
         o = {};
       }
@@ -4652,12 +4693,12 @@ var require_extend_shallow = __commonJS({
     };
     function assign(a, b) {
       for (var key in b) {
-        if (hasOwn(b, key)) {
+        if (hasOwn2(b, key)) {
           a[key] = b[key];
         }
       }
     }
-    function hasOwn(obj, key) {
+    function hasOwn2(obj, key) {
       return Object.prototype.hasOwnProperty.call(obj, key);
     }
   }
@@ -4668,14 +4709,14 @@ var require_section_matter = __commonJS({
   "node_modules/.pnpm/section-matter@1.0.0/node_modules/section-matter/index.js"(exports2, module2) {
     "use strict";
     var typeOf = require_kind_of();
-    var extend2 = require_extend_shallow();
+    var extend3 = require_extend_shallow();
     module2.exports = function(input, options2) {
       if (typeof options2 === "function") {
         options2 = { parse: options2 };
       }
       var file2 = toObject(input);
       var defaults = { section_delimiter: "---", parse: identity };
-      var opts = extend2({}, defaults, options2);
+      var opts = extend3({}, defaults, options2);
       var delim = opts.section_delimiter;
       var lines = file2.content.split(/\r?\n/);
       var sections = null;
@@ -4785,7 +4826,7 @@ var require_common = __commonJS({
       else if (isNothing(sequence)) return [];
       return [sequence];
     }
-    function extend2(target, source) {
+    function extend3(target, source) {
       var index, length, key, sourceKeys;
       if (source) {
         sourceKeys = Object.keys(source);
@@ -4811,7 +4852,7 @@ var require_common = __commonJS({
     module2.exports.toArray = toArray;
     module2.exports.repeat = repeat;
     module2.exports.isNegativeZero = isNegativeZero;
-    module2.exports.extend = extend2;
+    module2.exports.extend = extend3;
   }
 });
 
@@ -4833,7 +4874,7 @@ var require_exception = __commonJS({
     }
     YAMLException.prototype = Object.create(Error.prototype);
     YAMLException.prototype.constructor = YAMLException;
-    YAMLException.prototype.toString = function toString(compact) {
+    YAMLException.prototype.toString = function toString2(compact) {
       var result = this.name + ": ";
       result += this.reason || "(unknown reason)";
       if (!compact && this.mark) {
@@ -4885,7 +4926,7 @@ var require_mark = __commonJS({
       snippet = this.buffer.slice(start, end);
       return common2.repeat(" ", indent) + head + snippet + tail + "\n" + common2.repeat(" ", indent + this.position - start + head.length) + "^";
     };
-    Mark.prototype.toString = function toString(compact) {
+    Mark.prototype.toString = function toString2(compact) {
       var snippet, where = "";
       if (this.name) {
         where += 'in "' + this.name + '" ';
@@ -4946,8 +4987,8 @@ var require_type = __commonJS({
       this.resolve = options2["resolve"] || function() {
         return true;
       };
-      this.construct = options2["construct"] || function(data) {
-        return data;
+      this.construct = options2["construct"] || function(data2) {
+        return data2;
       };
       this.instanceOf = options2["instanceOf"] || null;
       this.predicate = options2["predicate"] || null;
@@ -5016,34 +5057,34 @@ var require_schema = __commonJS({
     }
     Schema.DEFAULT = null;
     Schema.create = function createSchema() {
-      var schemas, types;
+      var schemas, types2;
       switch (arguments.length) {
         case 1:
           schemas = Schema.DEFAULT;
-          types = arguments[0];
+          types2 = arguments[0];
           break;
         case 2:
           schemas = arguments[0];
-          types = arguments[1];
+          types2 = arguments[1];
           break;
         default:
           throw new YAMLException("Wrong number of arguments for Schema.create function");
       }
       schemas = common2.toArray(schemas);
-      types = common2.toArray(types);
+      types2 = common2.toArray(types2);
       if (!schemas.every(function(schema) {
         return schema instanceof Schema;
       })) {
         throw new YAMLException("Specified list of super schemas (or a single Schema object) contains a non-Schema object.");
       }
-      if (!types.every(function(type) {
+      if (!types2.every(function(type) {
         return type instanceof Type;
       })) {
         throw new YAMLException("Specified list of YAML types (or a single Type object) contains a non-Type object.");
       }
       return new Schema({
         include: schemas,
-        explicit: types
+        explicit: types2
       });
     };
     module2.exports = Schema;
@@ -5057,8 +5098,8 @@ var require_str = __commonJS({
     var Type = require_type();
     module2.exports = new Type("tag:yaml.org,2002:str", {
       kind: "scalar",
-      construct: function(data) {
-        return data !== null ? data : "";
+      construct: function(data2) {
+        return data2 !== null ? data2 : "";
       }
     });
   }
@@ -5071,8 +5112,8 @@ var require_seq = __commonJS({
     var Type = require_type();
     module2.exports = new Type("tag:yaml.org,2002:seq", {
       kind: "sequence",
-      construct: function(data) {
-        return data !== null ? data : [];
+      construct: function(data2) {
+        return data2 !== null ? data2 : [];
       }
     });
   }
@@ -5085,8 +5126,8 @@ var require_map = __commonJS({
     var Type = require_type();
     module2.exports = new Type("tag:yaml.org,2002:map", {
       kind: "mapping",
-      construct: function(data) {
-        return data !== null ? data : {};
+      construct: function(data2) {
+        return data2 !== null ? data2 : {};
       }
     });
   }
@@ -5112,16 +5153,16 @@ var require_null = __commonJS({
   "node_modules/.pnpm/js-yaml@3.14.2/node_modules/js-yaml/lib/js-yaml/type/null.js"(exports2, module2) {
     "use strict";
     var Type = require_type();
-    function resolveYamlNull(data) {
-      if (data === null) return true;
-      var max = data.length;
-      return max === 1 && data === "~" || max === 4 && (data === "null" || data === "Null" || data === "NULL");
+    function resolveYamlNull(data2) {
+      if (data2 === null) return true;
+      var max = data2.length;
+      return max === 1 && data2 === "~" || max === 4 && (data2 === "null" || data2 === "Null" || data2 === "NULL");
     }
     function constructYamlNull() {
       return null;
     }
-    function isNull(object2) {
-      return object2 === null;
+    function isNull(object3) {
+      return object3 === null;
     }
     module2.exports = new Type("tag:yaml.org,2002:null", {
       kind: "scalar",
@@ -5152,16 +5193,16 @@ var require_bool = __commonJS({
   "node_modules/.pnpm/js-yaml@3.14.2/node_modules/js-yaml/lib/js-yaml/type/bool.js"(exports2, module2) {
     "use strict";
     var Type = require_type();
-    function resolveYamlBoolean(data) {
-      if (data === null) return false;
-      var max = data.length;
-      return max === 4 && (data === "true" || data === "True" || data === "TRUE") || max === 5 && (data === "false" || data === "False" || data === "FALSE");
+    function resolveYamlBoolean(data2) {
+      if (data2 === null) return false;
+      var max = data2.length;
+      return max === 4 && (data2 === "true" || data2 === "True" || data2 === "TRUE") || max === 5 && (data2 === "false" || data2 === "False" || data2 === "FALSE");
     }
-    function constructYamlBoolean(data) {
-      return data === "true" || data === "True" || data === "TRUE";
+    function constructYamlBoolean(data2) {
+      return data2 === "true" || data2 === "True" || data2 === "TRUE";
     }
-    function isBoolean(object2) {
-      return Object.prototype.toString.call(object2) === "[object Boolean]";
+    function isBoolean(object3) {
+      return Object.prototype.toString.call(object3) === "[object Boolean]";
     }
     module2.exports = new Type("tag:yaml.org,2002:bool", {
       kind: "scalar",
@@ -5169,14 +5210,14 @@ var require_bool = __commonJS({
       construct: constructYamlBoolean,
       predicate: isBoolean,
       represent: {
-        lowercase: function(object2) {
-          return object2 ? "true" : "false";
+        lowercase: function(object3) {
+          return object3 ? "true" : "false";
         },
-        uppercase: function(object2) {
-          return object2 ? "TRUE" : "FALSE";
+        uppercase: function(object3) {
+          return object3 ? "TRUE" : "FALSE";
         },
-        camelcase: function(object2) {
-          return object2 ? "True" : "False";
+        camelcase: function(object3) {
+          return object3 ? "True" : "False";
         }
       },
       defaultStyle: "lowercase"
@@ -5199,21 +5240,21 @@ var require_int = __commonJS({
     function isDecCode(c) {
       return 48 <= c && c <= 57;
     }
-    function resolveYamlInteger(data) {
-      if (data === null) return false;
-      var max = data.length, index = 0, hasDigits = false, ch;
+    function resolveYamlInteger(data2) {
+      if (data2 === null) return false;
+      var max = data2.length, index = 0, hasDigits = false, ch;
       if (!max) return false;
-      ch = data[index];
+      ch = data2[index];
       if (ch === "-" || ch === "+") {
-        ch = data[++index];
+        ch = data2[++index];
       }
       if (ch === "0") {
         if (index + 1 === max) return true;
-        ch = data[++index];
+        ch = data2[++index];
         if (ch === "b") {
           index++;
           for (; index < max; index++) {
-            ch = data[index];
+            ch = data2[index];
             if (ch === "_") continue;
             if (ch !== "0" && ch !== "1") return false;
             hasDigits = true;
@@ -5223,37 +5264,37 @@ var require_int = __commonJS({
         if (ch === "x") {
           index++;
           for (; index < max; index++) {
-            ch = data[index];
+            ch = data2[index];
             if (ch === "_") continue;
-            if (!isHexCode(data.charCodeAt(index))) return false;
+            if (!isHexCode(data2.charCodeAt(index))) return false;
             hasDigits = true;
           }
           return hasDigits && ch !== "_";
         }
         for (; index < max; index++) {
-          ch = data[index];
+          ch = data2[index];
           if (ch === "_") continue;
-          if (!isOctCode(data.charCodeAt(index))) return false;
+          if (!isOctCode(data2.charCodeAt(index))) return false;
           hasDigits = true;
         }
         return hasDigits && ch !== "_";
       }
       if (ch === "_") return false;
       for (; index < max; index++) {
-        ch = data[index];
+        ch = data2[index];
         if (ch === "_") continue;
         if (ch === ":") break;
-        if (!isDecCode(data.charCodeAt(index))) {
+        if (!isDecCode(data2.charCodeAt(index))) {
           return false;
         }
         hasDigits = true;
       }
       if (!hasDigits || ch === "_") return false;
       if (ch !== ":") return true;
-      return /^(:[0-5]?[0-9])+$/.test(data.slice(index));
+      return /^(:[0-5]?[0-9])+$/.test(data2.slice(index));
     }
-    function constructYamlInteger(data) {
-      var value = data, sign = 1, ch, base, digits = [];
+    function constructYamlInteger(data2) {
+      var value = data2, sign = 1, ch, base, digits = [];
       if (value.indexOf("_") !== -1) {
         value = value.replace(/_/g, "");
       }
@@ -5283,8 +5324,8 @@ var require_int = __commonJS({
       }
       return sign * parseInt(value, 10);
     }
-    function isInteger(object2) {
-      return Object.prototype.toString.call(object2) === "[object Number]" && (object2 % 1 === 0 && !common2.isNegativeZero(object2));
+    function isInteger(object3) {
+      return Object.prototype.toString.call(object3) === "[object Number]" && (object3 % 1 === 0 && !common2.isNegativeZero(object3));
     }
     module2.exports = new Type("tag:yaml.org,2002:int", {
       kind: "scalar",
@@ -5327,18 +5368,18 @@ var require_float = __commonJS({
       // 2.5e4, 2.5 and integers
       "^(?:[-+]?(?:0|[1-9][0-9_]*)(?:\\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?|\\.[0-9_]+(?:[eE][-+]?[0-9]+)?|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\\.[0-9_]*|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN))$"
     );
-    function resolveYamlFloat(data) {
-      if (data === null) return false;
-      if (!YAML_FLOAT_PATTERN.test(data) || // Quick hack to not allow integers end with `_`
+    function resolveYamlFloat(data2) {
+      if (data2 === null) return false;
+      if (!YAML_FLOAT_PATTERN.test(data2) || // Quick hack to not allow integers end with `_`
       // Probably should update regexp & check speed
-      data[data.length - 1] === "_") {
+      data2[data2.length - 1] === "_") {
         return false;
       }
       return true;
     }
-    function constructYamlFloat(data) {
+    function constructYamlFloat(data2) {
       var value, sign, base, digits;
-      value = data.replace(/_/g, "").toLowerCase();
+      value = data2.replace(/_/g, "").toLowerCase();
       sign = value[0] === "-" ? -1 : 1;
       digits = [];
       if ("+-".indexOf(value[0]) >= 0) {
@@ -5363,9 +5404,9 @@ var require_float = __commonJS({
       return sign * parseFloat(value, 10);
     }
     var SCIENTIFIC_WITHOUT_DOT = /^[-+]?[0-9]+e/;
-    function representYamlFloat(object2, style) {
+    function representYamlFloat(object3, style) {
       var res;
-      if (isNaN(object2)) {
+      if (isNaN(object3)) {
         switch (style) {
           case "lowercase":
             return ".nan";
@@ -5374,7 +5415,7 @@ var require_float = __commonJS({
           case "camelcase":
             return ".NaN";
         }
-      } else if (Number.POSITIVE_INFINITY === object2) {
+      } else if (Number.POSITIVE_INFINITY === object3) {
         switch (style) {
           case "lowercase":
             return ".inf";
@@ -5383,7 +5424,7 @@ var require_float = __commonJS({
           case "camelcase":
             return ".Inf";
         }
-      } else if (Number.NEGATIVE_INFINITY === object2) {
+      } else if (Number.NEGATIVE_INFINITY === object3) {
         switch (style) {
           case "lowercase":
             return "-.inf";
@@ -5392,14 +5433,14 @@ var require_float = __commonJS({
           case "camelcase":
             return "-.Inf";
         }
-      } else if (common2.isNegativeZero(object2)) {
+      } else if (common2.isNegativeZero(object3)) {
         return "-0.0";
       }
-      res = object2.toString(10);
+      res = object3.toString(10);
       return SCIENTIFIC_WITHOUT_DOT.test(res) ? res.replace("e", ".e") : res;
     }
-    function isFloat(object2) {
-      return Object.prototype.toString.call(object2) === "[object Number]" && (object2 % 1 !== 0 || common2.isNegativeZero(object2));
+    function isFloat(object3) {
+      return Object.prototype.toString.call(object3) === "[object Number]" && (object3 % 1 !== 0 || common2.isNegativeZero(object3));
     }
     module2.exports = new Type("tag:yaml.org,2002:float", {
       kind: "scalar",
@@ -5455,16 +5496,16 @@ var require_timestamp = __commonJS({
     var YAML_TIMESTAMP_REGEXP = new RegExp(
       "^([0-9][0-9][0-9][0-9])-([0-9][0-9]?)-([0-9][0-9]?)(?:[Tt]|[ \\t]+)([0-9][0-9]?):([0-9][0-9]):([0-9][0-9])(?:\\.([0-9]*))?(?:[ \\t]*(Z|([-+])([0-9][0-9]?)(?::([0-9][0-9]))?))?$"
     );
-    function resolveYamlTimestamp(data) {
-      if (data === null) return false;
-      if (YAML_DATE_REGEXP.exec(data) !== null) return true;
-      if (YAML_TIMESTAMP_REGEXP.exec(data) !== null) return true;
+    function resolveYamlTimestamp(data2) {
+      if (data2 === null) return false;
+      if (YAML_DATE_REGEXP.exec(data2) !== null) return true;
+      if (YAML_TIMESTAMP_REGEXP.exec(data2) !== null) return true;
       return false;
     }
-    function constructYamlTimestamp(data) {
+    function constructYamlTimestamp(data2) {
       var match, year, month, day, hour, minute, second, fraction = 0, delta = null, tz_hour, tz_minute, date5;
-      match = YAML_DATE_REGEXP.exec(data);
-      if (match === null) match = YAML_TIMESTAMP_REGEXP.exec(data);
+      match = YAML_DATE_REGEXP.exec(data2);
+      if (match === null) match = YAML_TIMESTAMP_REGEXP.exec(data2);
       if (match === null) throw new Error("Date resolve error");
       year = +match[1];
       month = +match[2] - 1;
@@ -5492,8 +5533,8 @@ var require_timestamp = __commonJS({
       if (delta) date5.setTime(date5.getTime() - delta);
       return date5;
     }
-    function representYamlTimestamp(object2) {
-      return object2.toISOString();
+    function representYamlTimestamp(object3) {
+      return object3.toISOString();
     }
     module2.exports = new Type("tag:yaml.org,2002:timestamp", {
       kind: "scalar",
@@ -5510,8 +5551,8 @@ var require_merge = __commonJS({
   "node_modules/.pnpm/js-yaml@3.14.2/node_modules/js-yaml/lib/js-yaml/type/merge.js"(exports2, module2) {
     "use strict";
     var Type = require_type();
-    function resolveYamlMerge(data) {
-      return data === "<<" || data === null;
+    function resolveYamlMerge(data2) {
+      return data2 === "<<" || data2 === null;
     }
     module2.exports = new Type("tag:yaml.org,2002:merge", {
       kind: "scalar",
@@ -5533,19 +5574,19 @@ var require_binary = __commonJS({
     var _require;
     var Type = require_type();
     var BASE64_MAP = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n\r";
-    function resolveYamlBinary(data) {
-      if (data === null) return false;
-      var code, idx, bitlen = 0, max = data.length, map2 = BASE64_MAP;
+    function resolveYamlBinary(data2) {
+      if (data2 === null) return false;
+      var code, idx, bitlen = 0, max = data2.length, map2 = BASE64_MAP;
       for (idx = 0; idx < max; idx++) {
-        code = map2.indexOf(data.charAt(idx));
+        code = map2.indexOf(data2.charAt(idx));
         if (code > 64) continue;
         if (code < 0) return false;
         bitlen += 6;
       }
       return bitlen % 8 === 0;
     }
-    function constructYamlBinary(data) {
-      var idx, tailbits, input = data.replace(/[\r\n=]/g, ""), max = input.length, map2 = BASE64_MAP, bits = 0, result = [];
+    function constructYamlBinary(data2) {
+      var idx, tailbits, input = data2.replace(/[\r\n=]/g, ""), max = input.length, map2 = BASE64_MAP, bits = 0, result = [];
       for (idx = 0; idx < max; idx++) {
         if (idx % 4 === 0 && idx) {
           result.push(bits >> 16 & 255);
@@ -5570,8 +5611,8 @@ var require_binary = __commonJS({
       }
       return result;
     }
-    function representYamlBinary(object2) {
-      var result = "", bits = 0, idx, tail, max = object2.length, map2 = BASE64_MAP;
+    function representYamlBinary(object3) {
+      var result = "", bits = 0, idx, tail, max = object3.length, map2 = BASE64_MAP;
       for (idx = 0; idx < max; idx++) {
         if (idx % 3 === 0 && idx) {
           result += map2[bits >> 18 & 63];
@@ -5579,7 +5620,7 @@ var require_binary = __commonJS({
           result += map2[bits >> 6 & 63];
           result += map2[bits & 63];
         }
-        bits = (bits << 8) + object2[idx];
+        bits = (bits << 8) + object3[idx];
       }
       tail = max % 3;
       if (tail === 0) {
@@ -5600,8 +5641,8 @@ var require_binary = __commonJS({
       }
       return result;
     }
-    function isBinary(object2) {
-      return NodeBuffer && NodeBuffer.isBuffer(object2);
+    function isBinary(object3) {
+      return NodeBuffer && NodeBuffer.isBuffer(object3);
     }
     module2.exports = new Type("tag:yaml.org,2002:binary", {
       kind: "scalar",
@@ -5620,11 +5661,11 @@ var require_omap = __commonJS({
     var Type = require_type();
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
     var _toString = Object.prototype.toString;
-    function resolveYamlOmap(data) {
-      if (data === null) return true;
-      var objectKeys = [], index, length, pair, pairKey, pairHasKey, object2 = data;
-      for (index = 0, length = object2.length; index < length; index += 1) {
-        pair = object2[index];
+    function resolveYamlOmap(data2) {
+      if (data2 === null) return true;
+      var objectKeys = [], index, length, pair, pairKey, pairHasKey, object3 = data2;
+      for (index = 0, length = object3.length; index < length; index += 1) {
+        pair = object3[index];
         pairHasKey = false;
         if (_toString.call(pair) !== "[object Object]") return false;
         for (pairKey in pair) {
@@ -5639,8 +5680,8 @@ var require_omap = __commonJS({
       }
       return true;
     }
-    function constructYamlOmap(data) {
-      return data !== null ? data : [];
+    function constructYamlOmap(data2) {
+      return data2 !== null ? data2 : [];
     }
     module2.exports = new Type("tag:yaml.org,2002:omap", {
       kind: "sequence",
@@ -5656,12 +5697,12 @@ var require_pairs = __commonJS({
     "use strict";
     var Type = require_type();
     var _toString = Object.prototype.toString;
-    function resolveYamlPairs(data) {
-      if (data === null) return true;
-      var index, length, pair, keys, result, object2 = data;
-      result = new Array(object2.length);
-      for (index = 0, length = object2.length; index < length; index += 1) {
-        pair = object2[index];
+    function resolveYamlPairs(data2) {
+      if (data2 === null) return true;
+      var index, length, pair, keys, result, object3 = data2;
+      result = new Array(object3.length);
+      for (index = 0, length = object3.length; index < length; index += 1) {
+        pair = object3[index];
         if (_toString.call(pair) !== "[object Object]") return false;
         keys = Object.keys(pair);
         if (keys.length !== 1) return false;
@@ -5669,12 +5710,12 @@ var require_pairs = __commonJS({
       }
       return true;
     }
-    function constructYamlPairs(data) {
-      if (data === null) return [];
-      var index, length, pair, keys, result, object2 = data;
-      result = new Array(object2.length);
-      for (index = 0, length = object2.length; index < length; index += 1) {
-        pair = object2[index];
+    function constructYamlPairs(data2) {
+      if (data2 === null) return [];
+      var index, length, pair, keys, result, object3 = data2;
+      result = new Array(object3.length);
+      for (index = 0, length = object3.length; index < length; index += 1) {
+        pair = object3[index];
         keys = Object.keys(pair);
         result[index] = [keys[0], pair[keys[0]]];
       }
@@ -5694,18 +5735,18 @@ var require_set = __commonJS({
     "use strict";
     var Type = require_type();
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
-    function resolveYamlSet(data) {
-      if (data === null) return true;
-      var key, object2 = data;
-      for (key in object2) {
-        if (_hasOwnProperty.call(object2, key)) {
-          if (object2[key] !== null) return false;
+    function resolveYamlSet(data2) {
+      if (data2 === null) return true;
+      var key, object3 = data2;
+      for (key in object3) {
+        if (_hasOwnProperty.call(object3, key)) {
+          if (object3[key] !== null) return false;
         }
       }
       return true;
     }
-    function constructYamlSet(data) {
-      return data !== null ? data : {};
+    function constructYamlSet(data2) {
+      return data2 !== null ? data2 : {};
     }
     module2.exports = new Type("tag:yaml.org,2002:set", {
       kind: "mapping",
@@ -5752,8 +5793,8 @@ var require_undefined = __commonJS({
     function representJavascriptUndefined() {
       return "";
     }
-    function isUndefined(object2) {
-      return typeof object2 === "undefined";
+    function isUndefined(object3) {
+      return typeof object3 === "undefined";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/undefined", {
       kind: "scalar",
@@ -5770,10 +5811,10 @@ var require_regexp = __commonJS({
   "node_modules/.pnpm/js-yaml@3.14.2/node_modules/js-yaml/lib/js-yaml/type/js/regexp.js"(exports2, module2) {
     "use strict";
     var Type = require_type();
-    function resolveJavascriptRegExp(data) {
-      if (data === null) return false;
-      if (data.length === 0) return false;
-      var regexp = data, tail = /\/([gim]*)$/.exec(data), modifiers = "";
+    function resolveJavascriptRegExp(data2) {
+      if (data2 === null) return false;
+      if (data2.length === 0) return false;
+      var regexp = data2, tail = /\/([gim]*)$/.exec(data2), modifiers = "";
       if (regexp[0] === "/") {
         if (tail) modifiers = tail[1];
         if (modifiers.length > 3) return false;
@@ -5781,23 +5822,23 @@ var require_regexp = __commonJS({
       }
       return true;
     }
-    function constructJavascriptRegExp(data) {
-      var regexp = data, tail = /\/([gim]*)$/.exec(data), modifiers = "";
+    function constructJavascriptRegExp(data2) {
+      var regexp = data2, tail = /\/([gim]*)$/.exec(data2), modifiers = "";
       if (regexp[0] === "/") {
         if (tail) modifiers = tail[1];
         regexp = regexp.slice(1, regexp.length - modifiers.length - 1);
       }
       return new RegExp(regexp, modifiers);
     }
-    function representJavascriptRegExp(object2) {
-      var result = "/" + object2.source + "/";
-      if (object2.global) result += "g";
-      if (object2.multiline) result += "m";
-      if (object2.ignoreCase) result += "i";
+    function representJavascriptRegExp(object3) {
+      var result = "/" + object3.source + "/";
+      if (object3.global) result += "g";
+      if (object3.multiline) result += "m";
+      if (object3.ignoreCase) result += "i";
       return result;
     }
-    function isRegExp(object2) {
-      return Object.prototype.toString.call(object2) === "[object RegExp]";
+    function isRegExp(object3) {
+      return Object.prototype.toString.call(object3) === "[object RegExp]";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/regexp", {
       kind: "scalar",
@@ -5822,10 +5863,10 @@ var require_function = __commonJS({
     }
     var _require;
     var Type = require_type();
-    function resolveJavascriptFunction(data) {
-      if (data === null) return false;
+    function resolveJavascriptFunction(data2) {
+      if (data2 === null) return false;
       try {
-        var source = "(" + data + ")", ast = esprima.parse(source, { range: true });
+        var source = "(" + data2 + ")", ast = esprima.parse(source, { range: true });
         if (ast.type !== "Program" || ast.body.length !== 1 || ast.body[0].type !== "ExpressionStatement" || ast.body[0].expression.type !== "ArrowFunctionExpression" && ast.body[0].expression.type !== "FunctionExpression") {
           return false;
         }
@@ -5834,8 +5875,8 @@ var require_function = __commonJS({
         return false;
       }
     }
-    function constructJavascriptFunction(data) {
-      var source = "(" + data + ")", ast = esprima.parse(source, { range: true }), params = [], body;
+    function constructJavascriptFunction(data2) {
+      var source = "(" + data2 + ")", ast = esprima.parse(source, { range: true }), params = [], body;
       if (ast.type !== "Program" || ast.body.length !== 1 || ast.body[0].type !== "ExpressionStatement" || ast.body[0].expression.type !== "ArrowFunctionExpression" && ast.body[0].expression.type !== "FunctionExpression") {
         throw new Error("Failed to resolve function");
       }
@@ -5848,11 +5889,11 @@ var require_function = __commonJS({
       }
       return new Function(params, "return " + source.slice(body[0], body[1]));
     }
-    function representJavascriptFunction(object2) {
-      return object2.toString();
+    function representJavascriptFunction(object3) {
+      return object3.toString();
     }
-    function isFunction(object2) {
-      return Object.prototype.toString.call(object2) === "[object Function]";
+    function isFunction(object3) {
+      return Object.prototype.toString.call(object3) === "[object Function]";
     }
     module2.exports = new Type("tag:yaml.org,2002:js/function", {
       kind: "scalar",
@@ -5960,16 +6001,16 @@ var require_loader = __commonJS({
         (c - 65536 & 1023) + 56320
       );
     }
-    function setProperty(object2, key, value) {
+    function setProperty(object3, key, value) {
       if (key === "__proto__") {
-        Object.defineProperty(object2, key, {
+        Object.defineProperty(object3, key, {
           configurable: true,
           enumerable: true,
           writable: true,
           value
         });
       } else {
-        object2[key] = value;
+        object3[key] = value;
       }
     }
     var simpleEscapeCheck = new Array(256);
@@ -7321,10 +7362,10 @@ var require_dumper = __commonJS({
       }
       return result;
     }
-    function writeFlowSequence(state, level, object2) {
+    function writeFlowSequence(state, level, object3) {
       var _result = "", _tag = state.tag, index, length;
-      for (index = 0, length = object2.length; index < length; index += 1) {
-        if (writeNode(state, level, object2[index], false, false)) {
+      for (index = 0, length = object3.length; index < length; index += 1) {
+        if (writeNode(state, level, object3[index], false, false)) {
           if (index !== 0) _result += "," + (!state.condenseFlow ? " " : "");
           _result += state.dump;
         }
@@ -7332,10 +7373,10 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = "[" + _result + "]";
     }
-    function writeBlockSequence(state, level, object2, compact) {
+    function writeBlockSequence(state, level, object3, compact) {
       var _result = "", _tag = state.tag, index, length;
-      for (index = 0, length = object2.length; index < length; index += 1) {
-        if (writeNode(state, level + 1, object2[index], true, true)) {
+      for (index = 0, length = object3.length; index < length; index += 1) {
+        if (writeNode(state, level + 1, object3[index], true, true)) {
           if (!compact || index !== 0) {
             _result += generateNextLine(state, level);
           }
@@ -7350,14 +7391,14 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = _result || "[]";
     }
-    function writeFlowMapping(state, level, object2) {
-      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object2), index, length, objectKey, objectValue, pairBuffer;
+    function writeFlowMapping(state, level, object3) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object3), index, length, objectKey, objectValue, pairBuffer;
       for (index = 0, length = objectKeyList.length; index < length; index += 1) {
         pairBuffer = "";
         if (index !== 0) pairBuffer += ", ";
         if (state.condenseFlow) pairBuffer += '"';
         objectKey = objectKeyList[index];
-        objectValue = object2[objectKey];
+        objectValue = object3[objectKey];
         if (!writeNode(state, level, objectKey, false, false)) {
           continue;
         }
@@ -7372,8 +7413,8 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = "{" + _result + "}";
     }
-    function writeBlockMapping(state, level, object2, compact) {
-      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object2), index, length, objectKey, objectValue, explicitPair, pairBuffer;
+    function writeBlockMapping(state, level, object3, compact) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object3), index, length, objectKey, objectValue, explicitPair, pairBuffer;
       if (state.sortKeys === true) {
         objectKeyList.sort();
       } else if (typeof state.sortKeys === "function") {
@@ -7387,7 +7428,7 @@ var require_dumper = __commonJS({
           pairBuffer += generateNextLine(state, level);
         }
         objectKey = objectKeyList[index];
-        objectValue = object2[objectKey];
+        objectValue = object3[objectKey];
         if (!writeNode(state, level + 1, objectKey, true, true, true)) {
           continue;
         }
@@ -7417,19 +7458,19 @@ var require_dumper = __commonJS({
       state.tag = _tag;
       state.dump = _result || "{}";
     }
-    function detectType(state, object2, explicit) {
+    function detectType(state, object3, explicit) {
       var _result, typeList, index, length, type, style;
       typeList = explicit ? state.explicitTypes : state.implicitTypes;
       for (index = 0, length = typeList.length; index < length; index += 1) {
         type = typeList[index];
-        if ((type.instanceOf || type.predicate) && (!type.instanceOf || typeof object2 === "object" && object2 instanceof type.instanceOf) && (!type.predicate || type.predicate(object2))) {
+        if ((type.instanceOf || type.predicate) && (!type.instanceOf || typeof object3 === "object" && object3 instanceof type.instanceOf) && (!type.predicate || type.predicate(object3))) {
           state.tag = explicit ? type.tag : "?";
           if (type.represent) {
             style = state.styleMap[type.tag] || type.defaultStyle;
             if (_toString.call(type.represent) === "[object Function]") {
-              _result = type.represent(object2, style);
+              _result = type.represent(object3, style);
             } else if (_hasOwnProperty.call(type.represent, style)) {
-              _result = type.represent[style](object2, style);
+              _result = type.represent[style](object3, style);
             } else {
               throw new YAMLException("!<" + type.tag + '> tag resolver accepts not "' + style + '" style');
             }
@@ -7440,11 +7481,11 @@ var require_dumper = __commonJS({
       }
       return false;
     }
-    function writeNode(state, level, object2, block, compact, iskey) {
+    function writeNode(state, level, object3, block, compact, iskey) {
       state.tag = null;
-      state.dump = object2;
-      if (!detectType(state, object2, false)) {
-        detectType(state, object2, true);
+      state.dump = object3;
+      if (!detectType(state, object3, false)) {
+        detectType(state, object3, true);
       }
       var type = _toString.call(state.dump);
       if (block) {
@@ -7452,7 +7493,7 @@ var require_dumper = __commonJS({
       }
       var objectOrArray = type === "[object Object]" || type === "[object Array]", duplicateIndex, duplicate;
       if (objectOrArray) {
-        duplicateIndex = state.duplicates.indexOf(object2);
+        duplicateIndex = state.duplicates.indexOf(object3);
         duplicate = duplicateIndex !== -1;
       }
       if (state.tag !== null && state.tag !== "?" || duplicate || state.indent !== 2 && level > 0) {
@@ -7503,32 +7544,32 @@ var require_dumper = __commonJS({
       }
       return true;
     }
-    function getDuplicateReferences(object2, state) {
+    function getDuplicateReferences(object3, state) {
       var objects = [], duplicatesIndexes = [], index, length;
-      inspectNode(object2, objects, duplicatesIndexes);
+      inspectNode(object3, objects, duplicatesIndexes);
       for (index = 0, length = duplicatesIndexes.length; index < length; index += 1) {
         state.duplicates.push(objects[duplicatesIndexes[index]]);
       }
       state.usedDuplicates = new Array(length);
     }
-    function inspectNode(object2, objects, duplicatesIndexes) {
+    function inspectNode(object3, objects, duplicatesIndexes) {
       var objectKeyList, index, length;
-      if (object2 !== null && typeof object2 === "object") {
-        index = objects.indexOf(object2);
+      if (object3 !== null && typeof object3 === "object") {
+        index = objects.indexOf(object3);
         if (index !== -1) {
           if (duplicatesIndexes.indexOf(index) === -1) {
             duplicatesIndexes.push(index);
           }
         } else {
-          objects.push(object2);
-          if (Array.isArray(object2)) {
-            for (index = 0, length = object2.length; index < length; index += 1) {
-              inspectNode(object2[index], objects, duplicatesIndexes);
+          objects.push(object3);
+          if (Array.isArray(object3)) {
+            for (index = 0, length = object3.length; index < length; index += 1) {
+              inspectNode(object3[index], objects, duplicatesIndexes);
             }
           } else {
-            objectKeyList = Object.keys(object2);
+            objectKeyList = Object.keys(object3);
             for (index = 0, length = objectKeyList.length; index < length; index += 1) {
-              inspectNode(object2[objectKeyList[index]], objects, duplicatesIndexes);
+              inspectNode(object3[objectKeyList[index]], objects, duplicatesIndexes);
             }
           }
         }
@@ -7744,11 +7785,11 @@ var require_stringify = __commonJS({
     var typeOf = require_kind_of();
     var getEngine = require_engine();
     var defaults = require_defaults();
-    module2.exports = function(file2, data, options2) {
-      if (data == null && options2 == null) {
+    module2.exports = function(file2, data2, options2) {
+      if (data2 == null && options2 == null) {
         switch (typeOf(file2)) {
           case "object":
-            data = file2.data;
+            data2 = file2.data;
             options2 = {};
             break;
           case "string":
@@ -7760,19 +7801,19 @@ var require_stringify = __commonJS({
       }
       const str2 = file2.content;
       const opts = defaults(options2);
-      if (data == null) {
+      if (data2 == null) {
         if (!opts.data) return file2;
-        data = opts.data;
+        data2 = opts.data;
       }
       const language = file2.language || opts.language;
       const engine = getEngine(language, opts);
       if (typeof engine.stringify !== "function") {
         throw new TypeError('expected "' + language + '.stringify" to be a function');
       }
-      data = Object.assign({}, file2.data, data);
+      data2 = Object.assign({}, file2.data, data2);
       const open = opts.delimiters[0];
       const close = opts.delimiters[1];
-      const matter3 = engine.stringify(data, options2).trim();
+      const matter3 = engine.stringify(data2, options2).trim();
       let buf = "";
       if (matter3 !== "{}") {
         buf = newline(open) + newline(matter3) + newline(close);
@@ -7837,11 +7878,11 @@ var require_to_file = __commonJS({
       utils.define(file2, "orig", utils.toBuffer(file2.content));
       utils.define(file2, "language", file2.language || "");
       utils.define(file2, "matter", file2.matter || "");
-      utils.define(file2, "stringify", function(data, options2) {
+      utils.define(file2, "stringify", function(data2, options2) {
         if (options2 && options2.language) {
           file2.language = options2.language;
         }
-        return stringify(file2, data, options2);
+        return stringify(file2, data2, options2);
       });
       file2.content = utils.toString(file2.content);
       file2.isEmpty = false;
@@ -7872,14 +7913,14 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs14 = __require("fs");
+    var fs17 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
     var excerpt = require_excerpt();
     var engines2 = require_engines();
     var toFile = require_to_file();
-    var parse4 = require_parse();
+    var parse7 = require_parse();
     var utils = require_utils();
     function matter3(input, options2) {
       if (input === "") {
@@ -7931,7 +7972,7 @@ var require_gray_matter = __commonJS({
         file2.empty = file2.content;
         file2.data = {};
       } else {
-        file2.data = parse4(file2.language, file2.matter, opts);
+        file2.data = parse7(file2.language, file2.matter, opts);
       }
       if (closeIndex === len) {
         file2.content = "";
@@ -7951,12 +7992,12 @@ var require_gray_matter = __commonJS({
       return file2;
     }
     matter3.engines = engines2;
-    matter3.stringify = function(file2, data, options2) {
+    matter3.stringify = function(file2, data2, options2) {
       if (typeof file2 === "string") file2 = matter3(file2, options2);
-      return stringify(file2, data, options2);
+      return stringify(file2, data2, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs14.readFileSync(filepath, "utf8");
+      const str2 = fs17.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -8775,6 +8816,163 @@ var init_current_work = __esm({
   }
 });
 
+// packages/shared/dist/conversation-context.js
+var REFERENCE_ONLY_TURN_PATTERNS;
+var init_conversation_context = __esm({
+  "packages/shared/dist/conversation-context.js"() {
+    "use strict";
+    REFERENCE_ONLY_TURN_PATTERNS = [
+      /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|what(?: is|'s)? next|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
+    ];
+  }
+});
+
+// packages/shared/dist/session-context.js
+function explicitSessionCancellation(ownerMessage, previous) {
+  const quote = ownerMessage.trim();
+  if (!/^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(quote)) return null;
+  return {
+    action: "clear",
+    quote,
+    quote_source: "current",
+    corrections: [],
+    processed_pending: previous?.pending_messages.length ?? 0
+  };
+}
+function uncertainSessionContext(previous, hash2, ownerMessage, forceOverflow = false) {
+  const pending = [...previous?.pending_messages ?? []];
+  const pendingSources = [...previous?.pending_sources ?? []];
+  let overflow = previous?.pending_overflow === true || forceOverflow;
+  if (ownerMessage && !pendingSources.includes(hash2)) {
+    if (ownerMessage.length > 1e3 || pending.length >= 3 || pending.reduce((sum, text2) => sum + text2.length, 0) + ownerMessage.length > PENDING_OWNER_TEXT_MAX) {
+      overflow = true;
+    } else {
+      pending.push(ownerMessage);
+      pendingSources.push(hash2);
+    }
+  }
+  return SessionContextSchema.parse({
+    format: 1,
+    objective: previous?.objective ?? null,
+    objective_source: previous?.objective_source ?? null,
+    corrections: previous?.corrections ?? [],
+    correction_sources: previous?.correction_sources ?? [],
+    last_message: hash2,
+    uncertain: true,
+    pending_messages: pending,
+    pending_sources: pendingSources,
+    pending_overflow: overflow
+  });
+}
+function applySessionContextProposal(previous, raw, ownerMessage, sourceHash) {
+  previous = previous === null ? null : SessionContextSchema.parse(previous);
+  const proposal = SessionContextProposalSchema.parse(raw);
+  if (previous?.pending_messages.length && proposal.processed_pending !== previous.pending_messages.length) {
+    throw new Error("pending owner messages were not acknowledged");
+  }
+  const verify = (quote, source = "current") => {
+    const message = source === "current" ? ownerMessage : previous?.pending_messages?.[source];
+    const hash2 = source === "current" ? sourceHash : previous?.pending_sources?.[source];
+    if (!quote || !message?.includes(quote) || !hash2) throw new Error("owner quote not found");
+    return { quote, hash: hash2 };
+  };
+  const freshTransition = proposal.action !== "retain" && (proposal.quote_source === void 0 || proposal.quote_source === "current");
+  if (previous?.pending_overflow && !freshTransition) {
+    throw new SessionContextCapacityError();
+  }
+  let objective = previous?.objective ?? null;
+  let objectiveSource = previous?.objective_source ?? null;
+  let corrections = [...previous?.corrections ?? []];
+  let sources = [...previous?.correction_sources ?? []];
+  if (proposal.action !== "retain") {
+    const selected = verify(proposal.quote, proposal.quote_source);
+    objective = proposal.action === "replace" ? selected.quote : null;
+    objectiveSource = objective ? selected.hash : null;
+    corrections = [];
+    sources = [];
+  }
+  for (const correction of proposal.corrections) {
+    const { quote, hash: hash2 } = typeof correction === "string" ? verify(correction) : verify(correction.quote, correction.source);
+    if (corrections.includes(quote)) continue;
+    corrections.push(quote);
+    sources.push(hash2);
+  }
+  if (corrections.length > 4) throw new SessionContextCapacityError();
+  const processedPending = (previous?.pending_messages?.length ?? 0) > 0 && !previous?.pending_overflow;
+  return SessionContextSchema.parse({
+    format: 1,
+    objective,
+    objective_source: objectiveSource,
+    corrections,
+    correction_sources: sources,
+    last_message: sourceHash,
+    uncertain: proposal.action === "retain" && previous?.uncertain === true && !processedPending,
+    pending_messages: [],
+    pending_sources: [],
+    pending_overflow: false
+  });
+}
+var SourceHash, QuoteSource, PENDING_OWNER_TEXT_MAX, SessionContextCapacityError, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
+var init_session_context = __esm({
+  "packages/shared/dist/session-context.js"() {
+    "use strict";
+    init_zod();
+    SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
+    QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
+    PENDING_OWNER_TEXT_MAX = 1200;
+    SessionContextCapacityError = class extends Error {
+      constructor() {
+        super("owner context exceeds supported capture capacity");
+      }
+    };
+    SessionContextSchema = external_exports.object({
+      format: external_exports.literal(1),
+      objective: external_exports.string().min(12).max(600).nullable(),
+      objective_source: SourceHash.nullable(),
+      corrections: external_exports.array(external_exports.string().min(12).max(240)).max(4),
+      correction_sources: external_exports.array(SourceHash).max(4),
+      last_message: SourceHash,
+      uncertain: external_exports.boolean(),
+      pending_messages: external_exports.array(external_exports.string().min(1).max(1e3)).max(3).default([]),
+      pending_sources: external_exports.array(SourceHash).max(3).default([]),
+      pending_overflow: external_exports.boolean().default(false)
+    }).strict().refine(
+      (s) => s.objective === null === (s.objective_source === null) && s.corrections.length === s.correction_sources.length && s.pending_messages.length === s.pending_sources.length && s.pending_messages.reduce((sum, message) => sum + message.length, 0) <= PENDING_OWNER_TEXT_MAX && (s.uncertain || !s.pending_messages.length && !s.pending_overflow),
+      "capture source mismatch"
+    );
+    SESSION_CAPTURE_MESSAGE_MAX_CHARS = 32e3;
+    SESSION_CAPTURE_REQUEST_MAX_BYTES = 256 * 1024;
+    SessionContextCaptureRequestSchema = external_exports.object({
+      project_id: external_exports.string().uuid().nullable(),
+      user_message: external_exports.string().min(1).max(SESSION_CAPTURE_MESSAGE_MAX_CHARS),
+      previous: SessionContextSchema.nullable()
+    }).strict();
+    SessionContextProposalSchema = external_exports.object({
+      action: external_exports.enum(["retain", "replace", "clear"]),
+      // A clear may be a complete terse command ("cancel it"). The state
+      // schema still requires a substantive >=12-character replacement.
+      // Strict provider JSON schemas use null for absent optional fields.
+      // Normalize absence only; replace/clear still require a verified quote.
+      quote: external_exports.string().min(1).max(600).nullish().transform((value) => value ?? void 0),
+      quote_source: QuoteSource.nullish().transform((value) => value ?? void 0),
+      // Explicit acknowledgement prevents an older/incomplete extractor from
+      // silently dropping the saved queue when it only reads the newest turn.
+      processed_pending: external_exports.number().int().min(0).max(3).optional(),
+      corrections: external_exports.array(
+        external_exports.union([
+          external_exports.string().min(12).max(240),
+          external_exports.object({ quote: external_exports.string().min(12).max(240), source: QuoteSource }).strict()
+        ])
+      ).max(4)
+    }).strict();
+  }
+});
+
 // packages/shared/dist/authority.js
 var AUTHORITY_TIER;
 var init_authority = __esm({
@@ -9173,9 +9371,9 @@ function assertNever(_x) {
 }
 function assert(_) {
 }
-function getEnumValues(entries) {
-  const numericValues = Object.values(entries).filter((v) => typeof v === "number");
-  const values = Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
+function getEnumValues(entries2) {
+  const numericValues = Object.values(entries2).filter((v) => typeof v === "number");
+  const values = Object.entries(entries2).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
   return values;
 }
 function joinValues(array2, separator = "|") {
@@ -9215,19 +9413,19 @@ function floatSafeRemainder2(val, step) {
   const stepInt = Number.parseInt(step.toFixed(decCount).replace(".", ""));
   return valInt % stepInt / 10 ** decCount;
 }
-function defineLazy(object2, key, getter) {
+function defineLazy(object3, key, getter) {
   const set2 = false;
-  Object.defineProperty(object2, key, {
+  Object.defineProperty(object3, key, {
     get() {
       if (!set2) {
         const value = getter();
-        object2[key] = value;
+        object3[key] = value;
         return value;
       }
       throw new Error("cached value already set");
     },
     set(v) {
-      Object.defineProperty(object2, key, {
+      Object.defineProperty(object3, key, {
         value: v
         // configurable: true,
       });
@@ -9243,10 +9441,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path17) {
-  if (!path17)
+function getElementAtPath(obj, path24) {
+  if (!path24)
     return obj;
-  return path17.reduce((acc, key) => acc?.[key], obj);
+  return path24.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9270,8 +9468,8 @@ function randomString(length = 10) {
 function esc(str2) {
   return JSON.stringify(str2);
 }
-function isObject(data) {
-  return typeof data === "object" && data !== null && !Array.isArray(data);
+function isObject(data2) {
+  return typeof data2 === "object" && data2 !== null && !Array.isArray(data2);
 }
 function isPlainObject(o) {
   if (isObject(o) === false)
@@ -9287,10 +9485,10 @@ function isPlainObject(o) {
   }
   return true;
 }
-function numKeys(data) {
+function numKeys(data2) {
   let keyCount = 0;
-  for (const key in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key)) {
+  for (const key in data2) {
+    if (Object.prototype.hasOwnProperty.call(data2, key)) {
       keyCount++;
     }
   }
@@ -9495,11 +9693,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path17, issues) {
+function prefixIssues(path24, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path17);
+    iss.path.unshift(path24);
     return iss;
   });
 }
@@ -9569,15 +9767,15 @@ var init_util2 = __esm({
         return false;
       }
     });
-    getParsedType2 = (data) => {
-      const t = typeof data;
+    getParsedType2 = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "undefined":
           return "undefined";
         case "string":
           return "string";
         case "number":
-          return Number.isNaN(data) ? "nan" : "number";
+          return Number.isNaN(data2) ? "nan" : "number";
         case "boolean":
           return "boolean";
         case "function":
@@ -9587,25 +9785,25 @@ var init_util2 = __esm({
         case "symbol":
           return "symbol";
         case "object":
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return "array";
           }
-          if (data === null) {
+          if (data2 === null) {
             return "null";
           }
-          if (data.then && typeof data.then === "function" && data.catch && typeof data.catch === "function") {
+          if (data2.then && typeof data2.then === "function" && data2.catch && typeof data2.catch === "function") {
             return "promise";
           }
-          if (typeof Map !== "undefined" && data instanceof Map) {
+          if (typeof Map !== "undefined" && data2 instanceof Map) {
             return "map";
           }
-          if (typeof Set !== "undefined" && data instanceof Set) {
+          if (typeof Set !== "undefined" && data2 instanceof Set) {
             return "set";
           }
-          if (typeof Date !== "undefined" && data instanceof Date) {
+          if (typeof Date !== "undefined" && data2 instanceof Date) {
             return "date";
           }
-          if (typeof File !== "undefined" && data instanceof File) {
+          if (typeof File !== "undefined" && data2 instanceof File) {
             return "file";
           }
           return "object";
@@ -9688,7 +9886,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path17 = []) => {
+  const processError = (error41, path24 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -9698,7 +9896,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path17, ...issue2.path];
+        const fullpath = [...path24, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -9728,9 +9926,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path17) {
+function toDotPath(path24) {
   const segs = [];
-  for (const seg of path17) {
+  for (const seg of path24) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -9925,10 +10123,10 @@ var init_regexes = __esm({
     duration = /^P(?:(\d+W)|(?!.*W)(?=\d|T\d)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?)$/;
     extendedDuration = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/;
     guid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
-    uuid = (version2) => {
-      if (!version2)
+    uuid = (version3) => {
+      if (!version3)
         return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$/;
-      return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version2}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
+      return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version3}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
     };
     uuid4 = /* @__PURE__ */ uuid(4);
     uuid6 = /* @__PURE__ */ uuid(6);
@@ -10565,22 +10763,22 @@ var init_versions = __esm({
 });
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/core/schemas.js
-function isValidBase64(data) {
-  if (data === "")
+function isValidBase64(data2) {
+  if (data2 === "")
     return true;
-  if (data.length % 4 !== 0)
+  if (data2.length % 4 !== 0)
     return false;
   try {
-    atob(data);
+    atob(data2);
     return true;
   } catch {
     return false;
   }
 }
-function isValidBase64URL(data) {
-  if (!base64url.test(data))
+function isValidBase64URL(data2) {
+  if (!base64url.test(data2))
     return false;
-  const base643 = data.replace(/[-_]/g, (c) => c === "-" ? "+" : "/");
+  const base643 = data2.replace(/[-_]/g, (c) => c === "-" ? "+" : "/");
   const padded = base643.padEnd(Math.ceil(base643.length / 4) * 4, "=");
   return isValidBase64(padded);
 }
@@ -12224,21 +12422,21 @@ var init_ar = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -12347,21 +12545,21 @@ var init_az = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -12512,21 +12710,21 @@ var init_be = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u043B\u0456\u043A";
+            return Number.isNaN(data2) ? "NaN" : "\u043B\u0456\u043A";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u043C\u0430\u0441\u0456\u045E";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -12640,21 +12838,21 @@ var init_ca = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -12766,11 +12964,11 @@ var init_cs = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u010D\xEDslo";
+            return Number.isNaN(data2) ? "NaN" : "\u010D\xEDslo";
           }
           case "string": {
             return "\u0159et\u011Bzec";
@@ -12791,14 +12989,14 @@ var init_cs = __esm({
             return "undefined";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "pole";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -12908,21 +13106,21 @@ var init_de = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "Zahl";
+            return Number.isNaN(data2) ? "NaN" : "Zahl";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "Array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13021,21 +13219,21 @@ var parsedType, error7;
 var init_en2 = __esm({
   "node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/locales/en.js"() {
     init_util2();
-    parsedType = (data) => {
-      const t = typeof data;
+    parsedType = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "number": {
-          return Number.isNaN(data) ? "NaN" : "number";
+          return Number.isNaN(data2) ? "NaN" : "number";
         }
         case "object": {
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return "array";
           }
-          if (data === null) {
+          if (data2 === null) {
             return "null";
           }
-          if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-            return data.constructor.name;
+          if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+            return data2.constructor.name;
           }
         }
       }
@@ -13145,21 +13343,21 @@ var parsedType2, error8;
 var init_eo = __esm({
   "node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/locales/eo.js"() {
     init_util2();
-    parsedType2 = (data) => {
-      const t = typeof data;
+    parsedType2 = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "number": {
-          return Number.isNaN(data) ? "NaN" : "nombro";
+          return Number.isNaN(data2) ? "NaN" : "nombro";
         }
         case "object": {
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return "tabelo";
           }
-          if (data === null) {
+          if (data2 === null) {
             return "senvalora";
           }
-          if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-            return data.constructor.name;
+          if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+            return data2.constructor.name;
           }
         }
       }
@@ -13278,21 +13476,21 @@ var init_es = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "n\xFAmero";
+            return Number.isNaN(data2) ? "NaN" : "n\xFAmero";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "arreglo";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "nulo";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13402,21 +13600,21 @@ var init_fa = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0639\u062F\u062F";
+            return Number.isNaN(data2) ? "NaN" : "\u0639\u062F\u062F";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u0622\u0631\u0627\u06CC\u0647";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13535,21 +13733,21 @@ var init_fi = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13660,21 +13858,21 @@ var init_fr = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "nombre";
+            return Number.isNaN(data2) ? "NaN" : "nombre";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "tableau";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13783,21 +13981,21 @@ var init_fr_CA = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -13907,21 +14105,21 @@ var init_he = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14031,21 +14229,21 @@ var init_hu = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "sz\xE1m";
+            return Number.isNaN(data2) ? "NaN" : "sz\xE1m";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "t\xF6mb";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14155,21 +14353,21 @@ var init_id = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14278,21 +14476,21 @@ var init_it = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "numero";
+            return Number.isNaN(data2) ? "NaN" : "numero";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "vettore";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14402,21 +14600,21 @@ var init_ja = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u6570\u5024";
+            return Number.isNaN(data2) ? "NaN" : "\u6570\u5024";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u914D\u5217";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14524,21 +14722,21 @@ var init_kh = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "\u1798\u17B7\u1793\u1798\u17C2\u1793\u1787\u17B6\u179B\u17C1\u1781 (NaN)" : "\u179B\u17C1\u1781";
+            return Number.isNaN(data2) ? "\u1798\u17B7\u1793\u1798\u17C2\u1793\u1787\u17B6\u179B\u17C1\u1781 (NaN)" : "\u179B\u17C1\u1781";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u17A2\u17B6\u179A\u17C1 (Array)";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "\u1782\u17D2\u1798\u17B6\u1793\u178F\u1798\u17D2\u179B\u17C3 (null)";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14648,21 +14846,21 @@ var init_ko = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14776,21 +14974,21 @@ var init_mk = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0431\u0440\u043E\u0458";
+            return Number.isNaN(data2) ? "NaN" : "\u0431\u0440\u043E\u0458";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u043D\u0438\u0437\u0430";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -14901,21 +15099,21 @@ var init_ms = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "nombor";
+            return Number.isNaN(data2) ? "NaN" : "nombor";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15024,21 +15222,21 @@ var init_nl = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "getal";
+            return Number.isNaN(data2) ? "NaN" : "getal";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15148,21 +15346,21 @@ var init_no = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "tall";
+            return Number.isNaN(data2) ? "NaN" : "tall";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "liste";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15271,21 +15469,21 @@ var init_ota = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "numara";
+            return Number.isNaN(data2) ? "NaN" : "numara";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "saf";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "gayb";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15395,21 +15593,21 @@ var init_ps = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0639\u062F\u062F";
+            return Number.isNaN(data2) ? "NaN" : "\u0639\u062F\u062F";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u0627\u0631\u06D0";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15524,21 +15722,21 @@ var init_pl = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "liczba";
+            return Number.isNaN(data2) ? "NaN" : "liczba";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "tablica";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15648,21 +15846,21 @@ var init_pt = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "n\xFAmero";
+            return Number.isNaN(data2) ? "NaN" : "n\xFAmero";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "nulo";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15814,21 +16012,21 @@ var init_ru = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0447\u0438\u0441\u043B\u043E";
+            return Number.isNaN(data2) ? "NaN" : "\u0447\u0438\u0441\u043B\u043E";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u043C\u0430\u0441\u0441\u0438\u0432";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -15942,21 +16140,21 @@ var init_sl = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0161tevilo";
+            return Number.isNaN(data2) ? "NaN" : "\u0161tevilo";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "tabela";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16066,21 +16264,21 @@ var init_sv = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "antal";
+            return Number.isNaN(data2) ? "NaN" : "antal";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "lista";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16191,21 +16389,21 @@ var init_ta = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "\u0B8E\u0BA3\u0BCD \u0B85\u0BB2\u0BCD\u0BB2\u0BBE\u0BA4\u0BA4\u0BC1" : "\u0B8E\u0BA3\u0BCD";
+            return Number.isNaN(data2) ? "\u0B8E\u0BA3\u0BCD \u0B85\u0BB2\u0BCD\u0BB2\u0BBE\u0BA4\u0BA4\u0BC1" : "\u0B8E\u0BA3\u0BCD";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u0B85\u0BA3\u0BBF";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "\u0BB5\u0BC6\u0BB1\u0BC1\u0BAE\u0BC8";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16315,21 +16513,21 @@ var init_th = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E48\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02 (NaN)" : "\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02";
+            return Number.isNaN(data2) ? "\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E48\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02 (NaN)" : "\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u0E2D\u0E32\u0E23\u0E4C\u0E40\u0E23\u0E22\u0E4C (Array)";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E04\u0E48\u0E32 (null)";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16429,21 +16627,21 @@ var parsedType3, error34;
 var init_tr = __esm({
   "node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/locales/tr.js"() {
     init_util2();
-    parsedType3 = (data) => {
-      const t = typeof data;
+    parsedType3 = (data2) => {
+      const t = typeof data2;
       switch (t) {
         case "number": {
-          return Number.isNaN(data) ? "NaN" : "number";
+          return Number.isNaN(data2) ? "NaN" : "number";
         }
         case "object": {
-          if (Array.isArray(data)) {
+          if (Array.isArray(data2)) {
             return "array";
           }
-          if (data === null) {
+          if (data2 === null) {
             return "null";
           }
-          if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-            return data.constructor.name;
+          if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+            return data2.constructor.name;
           }
         }
       }
@@ -16561,21 +16759,21 @@ var init_ua = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0447\u0438\u0441\u043B\u043E";
+            return Number.isNaN(data2) ? "NaN" : "\u0447\u0438\u0441\u043B\u043E";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u043C\u0430\u0441\u0438\u0432";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16685,21 +16883,21 @@ var init_ur = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "\u0646\u0645\u0628\u0631";
+            return Number.isNaN(data2) ? "NaN" : "\u0646\u0645\u0628\u0631";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u0622\u0631\u06D2";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "\u0646\u0644";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16809,21 +17007,21 @@ var init_vi = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "s\u1ED1";
+            return Number.isNaN(data2) ? "NaN" : "s\u1ED1";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "m\u1EA3ng";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -16932,21 +17130,21 @@ var init_zh_CN = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "\u975E\u6570\u5B57(NaN)" : "\u6570\u5B57";
+            return Number.isNaN(data2) ? "\u975E\u6570\u5B57(NaN)" : "\u6570\u5B57";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "\u6570\u7EC4";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "\u7A7A\u503C(null)";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -17055,21 +17253,21 @@ var init_zh_TW = __esm({
       function getSizing(origin) {
         return Sizable[origin] ?? null;
       }
-      const parsedType4 = (data) => {
-        const t = typeof data;
+      const parsedType4 = (data2) => {
+        const t = typeof data2;
         switch (t) {
           case "number": {
-            return Number.isNaN(data) ? "NaN" : "number";
+            return Number.isNaN(data2) ? "NaN" : "number";
           }
           case "object": {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data2)) {
               return "array";
             }
-            if (data === null) {
+            if (data2 === null) {
               return "null";
             }
-            if (Object.getPrototypeOf(data) !== Object.prototype && data.constructor) {
-              return data.constructor.name;
+            if (Object.getPrototypeOf(data2) !== Object.prototype && data2.constructor) {
+              return data2.constructor.name;
             }
           }
         }
@@ -17863,10 +18061,10 @@ function _property(property, schema, params) {
     ...normalizeParams(params)
   });
 }
-function _mime(types, params) {
+function _mime(types2, params) {
   return new $ZodCheckMimeType({
     check: "mime_type",
-    mime: types,
+    mime: types2,
     ...normalizeParams(params)
   });
 }
@@ -17955,17 +18153,17 @@ function _set(Class2, valueType, params) {
   });
 }
 function _enum(Class2, values, params) {
-  const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
+  const entries2 = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new Class2({
     type: "enum",
-    entries,
+    entries: entries2,
     ...normalizeParams(params)
   });
 }
-function _nativeEnum(Class2, entries, params) {
+function _nativeEnum(Class2, entries2, params) {
   return new Class2({
     type: "enum",
-    entries,
+    entries: entries2,
     ...normalizeParams(params)
   });
 }
@@ -18098,12 +18296,12 @@ function _stringbool(Classes, _params) {
   const tx = new _Transform({
     type: "transform",
     transform: (input, payload) => {
-      let data = input;
+      let data2 = input;
       if (params.case !== "sensitive")
-        data = data.toLowerCase();
-      if (truthySet.has(data)) {
+        data2 = data2.toLowerCase();
+      if (truthySet.has(data2)) {
         return true;
-      } else if (falsySet.has(data)) {
+      } else if (falsySet.has(data2)) {
         return false;
       } else {
         payload.issues.push({
@@ -18899,7 +19097,7 @@ var init_to_json_schema = __esm({
             return;
           }
           const seen = entry[1];
-          const { ref, defId } = makeURI(entry);
+          const { ref: ref2, defId } = makeURI(entry);
           seen.def = { ...seen.schema };
           if (defId)
             seen.defId = defId;
@@ -18907,7 +19105,7 @@ var init_to_json_schema = __esm({
           for (const key in schema2) {
             delete schema2[key];
           }
-          schema2.$ref = ref;
+          schema2.$ref = ref2;
         };
         if (params.cycles === "throw") {
           for (const entry of this.seen.entries()) {
@@ -18955,11 +19153,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           if (seen.ref === null) {
             return;
           }
-          const ref = seen.ref;
+          const ref2 = seen.ref;
           seen.ref = null;
-          if (ref) {
-            flattenRef(ref, params2);
-            const refSchema = this.seen.get(ref).schema;
+          if (ref2) {
+            flattenRef(ref2, params2);
+            const refSchema = this.seen.get(ref2).schema;
             if (refSchema.$ref && params2.target === "draft-7") {
               schema2.allOf = schema2.allOf ?? [];
               schema2.allOf.push(refSchema);
@@ -19631,17 +19829,17 @@ function set(valueType, params) {
   });
 }
 function _enum2(values, params) {
-  const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
+  const entries2 = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new ZodEnum2({
     type: "enum",
-    entries,
+    entries: entries2,
     ...util_exports.normalizeParams(params)
   });
 }
-function nativeEnum(entries, params) {
+function nativeEnum(entries2, params) {
   return new ZodEnum2({
     type: "enum",
-    entries,
+    entries: entries2,
     ...util_exports.normalizeParams(params)
   });
 }
@@ -19790,7 +19988,7 @@ function _instanceof(cls, params = {
   const inst = new ZodCustom({
     type: "custom",
     check: "custom",
-    fn: (data) => data instanceof cls,
+    fn: (data2) => data2 instanceof cls,
     abort: true,
     ...util_exports.normalizeParams(params)
   });
@@ -19836,10 +20034,10 @@ var init_schemas3 = __esm({
         reg.add(inst, meta);
         return inst;
       });
-      inst.parse = (data, params) => parse3(inst, data, params, { callee: inst.parse });
-      inst.safeParse = (data, params) => safeParse2(inst, data, params);
-      inst.parseAsync = async (data, params) => parseAsync2(inst, data, params, { callee: inst.parseAsync });
-      inst.safeParseAsync = async (data, params) => safeParseAsync2(inst, data, params);
+      inst.parse = (data2, params) => parse3(inst, data2, params, { callee: inst.parse });
+      inst.safeParse = (data2, params) => safeParse2(inst, data2, params);
+      inst.parseAsync = async (data2, params) => parseAsync2(inst, data2, params, { callee: inst.parseAsync });
+      inst.safeParseAsync = async (data2, params) => safeParseAsync2(inst, data2, params);
       inst.spa = inst.safeParseAsync;
       inst.refine = (check2, params) => inst.check(refine(check2, params));
       inst.superRefine = (refinement) => inst.check(superRefine(refinement));
@@ -20237,7 +20435,7 @@ var init_schemas3 = __esm({
       ZodType2.init(inst, def);
       inst.min = (size, params) => inst.check(_minSize(size, params));
       inst.max = (size, params) => inst.check(_maxSize(size, params));
-      inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
+      inst.mime = (types2, params) => inst.check(_mime(Array.isArray(types2) ? types2 : [types2], params));
     });
     ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
       $ZodTransform.init(inst, def);
@@ -21354,16 +21552,16 @@ var init_memory_taxonomy = __esm({
 });
 
 // packages/shared/dist/context-engine.js
-function contextReferenceKey(ref) {
-  return `${ref.provider_id ?? "memlin"}\0${ref.type}\0${ref.id}\0${ref.revision ?? ""}`;
+function contextReferenceKey(ref2) {
+  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}\0${ref2.revision ?? ""}`;
 }
-function contextReferenceIdentityKey(ref) {
-  return `${ref.provider_id ?? "memlin"}\0${ref.type}\0${ref.id}`;
+function contextReferenceIdentityKey(ref2) {
+  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}`;
 }
 function contextReferencesFromManifestV1(manifest) {
   const byKey = /* @__PURE__ */ new Map();
-  for (const ref of [manifest.home, manifest.policy_anchor, ...manifest.linked_contexts]) {
-    byKey.set(contextReferenceKey(ref), ref);
+  for (const ref2 of [manifest.home, manifest.policy_anchor, ...manifest.linked_contexts]) {
+    byKey.set(contextReferenceKey(ref2), ref2);
   }
   return [...byKey.values()];
 }
@@ -21518,29 +21716,29 @@ var init_context_engine = __esm({
           path: ["policy_anchor"],
           location: "policy_anchor"
         },
-        ...manifest.linked_contexts.map((ref, index) => ({
-          ref,
+        ...manifest.linked_contexts.map((ref2, index) => ({
+          ref: ref2,
           path: ["linked_contexts", index],
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref, path: path17, location }) => {
-        const identity = contextReferenceIdentityKey(ref);
+      references.forEach(({ ref: ref2, path: path24, location }) => {
+        const identity = contextReferenceIdentityKey(ref2);
         const prior = seen.get(identity);
-        if (prior && prior.revision !== ref.revision) {
+        if (prior && prior.revision !== ref2.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path17,
+            path: path24,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path17,
+            path: path24,
             message: `duplicate linked context ${identity}`
           });
         }
-        if (!prior) seen.set(identity, { revision: ref.revision, location });
+        if (!prior) seen.set(identity, { revision: ref2.revision, location });
       });
     });
     ExecutionActorV1Schema = external_exports.object({
@@ -21837,12 +22035,12 @@ var init_context_engine = __esm({
       });
       bundle.coverage.forEach((coverage, coverageIndex) => {
         const references = [
-          ...coverage.attempted_contexts.map((ref, index) => ({
-            ref,
+          ...coverage.attempted_contexts.map((ref2, index) => ({
+            ref: ref2,
             path: ["coverage", coverageIndex, "attempted_contexts", index]
           })),
-          ...coverage.covered_contexts.map((ref, index) => ({
-            ref,
+          ...coverage.covered_contexts.map((ref2, index) => ({
+            ref: ref2,
             path: ["coverage", coverageIndex, "covered_contexts", index]
           })),
           ...coverage.omitted_contexts.map((entry, index) => ({
@@ -21850,11 +22048,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref, path: path17 } of references) {
-          if (!contextKeys.has(contextReferenceKey(ref))) {
+        for (const { ref: ref2, path: path24 } of references) {
+          if (!contextKeys.has(contextReferenceKey(ref2))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path17,
+              path: path24,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -24892,10 +25090,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path17 }) => {
+    targets.forEach(({ target, path: path24 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path17,
+          path: path24,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -24925,7 +25123,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path17, pathBounds) => {
+  const visit = (stageId, path24, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -24941,7 +25139,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path17, stageId];
+      const currentPath = [...path24, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -24988,18 +25186,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path17) {
-  if (path17.startsWith("/") || path17.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path17) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path17)) {
+function validateRelativePackPath(path24) {
+  if (path24.startsWith("/") || path24.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path24) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path24)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path17)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path17)) return "encoded path traversal is not allowed";
-  if (path17.includes("\\")) return "path must use forward slashes";
-  if (path17.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path24)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path24)) return "encoded path traversal is not allowed";
+  if (path24.includes("\\")) return "path must use forward slashes";
+  if (path24.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path17.split("/").some((segment) => segment.length === 0)) {
+  if (path24.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -25046,22 +25244,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path17 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path24 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path17,
+          path: path24,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path17,
+          path: path24,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path17,
+          path: path24,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -26107,8 +26305,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path17) => !path17.startsWith("/") && !path17.includes("\\") && !path17.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path17),
+      (path24) => !path24.startsWith("/") && !path24.includes("\\") && !path24.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path24),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -26345,6 +26543,8 @@ var init_dist = __esm({
     init_recall_eligibility();
     init_research_sources();
     init_current_work();
+    init_conversation_context();
+    init_session_context();
     init_authority();
     init_skill_probation();
     init_decision_authority();
@@ -26431,52 +26631,11 @@ var init_dist = __esm({
   }
 });
 
-// packages/plugin-core/dist/atomic-rename.js
-import { promises as fs } from "node:fs";
-import path from "node:path";
-async function renameWithRetry(from, to, rename) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await rename(from, to);
-      return;
-    } catch (error40) {
-      const code = error40.code;
-      if (attempt >= MAX_ATTEMPTS || !code || !RETRYABLE_CODES.has(code)) throw error40;
-      const cap = Math.min(BASE_DELAY_MS * 2 ** (attempt - 1), MAX_DELAY_MS);
-      const delay2 = cap / 2 + Math.random() * (cap / 2);
-      await new Promise((resolve) => setTimeout(resolve, delay2));
-    }
-  }
-}
-async function atomicRename(from, to, dependencies = {}) {
-  const rename = dependencies.rename ?? fs.rename;
-  const queueKey = path.resolve(to);
-  const previous = renameQueues.get(queueKey) ?? Promise.resolve();
-  const run = previous.catch(() => void 0).then(() => renameWithRetry(from, to, rename));
-  renameQueues.set(queueKey, run);
-  try {
-    await run;
-  } finally {
-    if (renameQueues.get(queueKey) === run) renameQueues.delete(queueKey);
-  }
-}
-var RETRYABLE_CODES, MAX_ATTEMPTS, BASE_DELAY_MS, MAX_DELAY_MS, renameQueues;
-var init_atomic_rename = __esm({
-  "packages/plugin-core/dist/atomic-rename.js"() {
-    "use strict";
-    RETRYABLE_CODES = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
-    MAX_ATTEMPTS = 10;
-    BASE_DELAY_MS = 10;
-    MAX_DELAY_MS = 100;
-    renameQueues = /* @__PURE__ */ new Map();
-  }
-});
-
 // packages/plugin-core/dist/auth-refusal.js
 import crypto from "node:crypto";
-import { promises as fs2 } from "node:fs";
-import os from "node:os";
-import path2 from "node:path";
+import { promises as fs4 } from "node:fs";
+import os3 from "node:os";
+import path4 from "node:path";
 function isReason(value) {
   return value === "not_member" || value === "no_profile";
 }
@@ -26497,19 +26656,19 @@ function classifyAuthRefusal(status, body) {
   return null;
 }
 function authRefusalDir() {
-  return process.env.MEMLIN_AUTH_REFUSAL_DIR ?? path2.join(os.homedir(), ".config", "memlin", "auth-refusal");
+  return process.env.MEMLIN_AUTH_REFUSAL_DIR ?? path4.join(os3.homedir(), ".config", "memlin", "auth-refusal");
 }
 function sha(value) {
   return crypto.createHash("sha256").update(value).digest("hex").slice(0, 32);
 }
 function normalizeBinding(binding) {
-  return binding ? path2.resolve(binding) : null;
+  return binding ? path4.resolve(binding) : null;
 }
 function accountDir(accountId) {
-  return path2.join(authRefusalDir(), sha(accountId));
+  return path4.join(authRefusalDir(), sha(accountId));
 }
 function entryPath(accountId, binding) {
-  return path2.join(accountDir(accountId), `${sha(binding ?? "(global)")}.json`);
+  return path4.join(accountDir(accountId), `${sha(binding ?? "(global)")}.json`);
 }
 function isEntry(value) {
   if (typeof value !== "object" || value === null) return false;
@@ -26518,7 +26677,7 @@ function isEntry(value) {
 }
 async function readRaw(file2) {
   try {
-    const parsed = JSON.parse(await fs2.readFile(file2, "utf8"));
+    const parsed = JSON.parse(await fs4.readFile(file2, "utf8"));
     return isEntry(parsed) ? parsed : null;
   } catch {
     return null;
@@ -26526,9 +26685,9 @@ async function readRaw(file2) {
 }
 async function writeEntry(entry) {
   const file2 = entryPath(entry.account_id, entry.binding);
-  await fs2.mkdir(path2.dirname(file2), { recursive: true });
+  await fs4.mkdir(path4.dirname(file2), { recursive: true });
   const tmp = `${file2}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fs2.writeFile(tmp, JSON.stringify(entry), { mode: 384 });
+  await fs4.writeFile(tmp, JSON.stringify(entry), { mode: 384 });
   await atomicRename(tmp, file2);
 }
 async function recordAuthRefusal(input) {
@@ -26552,18 +26711,18 @@ async function readAuthRefusal(accountId, binding, now = Date.now()) {
   const entry = await readRaw(file2);
   if (!entry) return null;
   if (now >= entry.expires_at) {
-    await fs2.rm(file2, { force: true }).catch(() => {
+    await fs4.rm(file2, { force: true }).catch(() => {
     });
     return null;
   }
   return entry;
 }
 async function clearAuthRefusalsForAccount(accountId) {
-  await fs2.rm(accountDir(accountId), { recursive: true, force: true }).catch(() => {
+  await fs4.rm(accountDir(accountId), { recursive: true, force: true }).catch(() => {
   });
 }
 async function clearAllAuthRefusals() {
-  await fs2.rm(authRefusalDir(), { recursive: true, force: true }).catch(() => {
+  await fs4.rm(authRefusalDir(), { recursive: true, force: true }).catch(() => {
   });
 }
 function accountIdsChanged(before, after) {
@@ -26624,24 +26783,24 @@ __export(companion_client_exports, {
 });
 import http from "node:http";
 import crypto2 from "node:crypto";
-import os2 from "node:os";
-import path3 from "node:path";
+import os4 from "node:os";
+import path5 from "node:path";
 function companionSocketPath(env = process.env) {
   const override = env[COMPANION_SOCKET_ENV];
   if (override) return override;
   if (process.platform === "win32") {
-    return `\\\\.\\pipe\\memlin-companion-${os2.userInfo().username}`;
+    return `\\\\.\\pipe\\memlin-companion-${os4.userInfo().username}`;
   }
-  return path3.join(os2.homedir(), ".config", "memlin", "run", "companion.sock");
+  return path5.join(os4.homedir(), ".config", "memlin", "run", "companion.sock");
 }
 function companionRunDir() {
-  return path3.join(os2.homedir(), ".config", "memlin", "run");
+  return path5.join(os4.homedir(), ".config", "memlin", "run");
 }
 function deriveResolveId(input) {
-  const digest = crypto2.createHash("sha256").update("memlin.resolve.v2\0").update(JSON.stringify([input.accountId, input.host, input.sessionId ?? null, input.turnId])).digest().subarray(0, 16);
-  digest[6] = digest[6] & 15 | 80;
-  digest[8] = digest[8] & 63 | 128;
-  const hex = digest.toString("hex");
+  const digest2 = crypto2.createHash("sha256").update("memlin.resolve.v2\0").update(JSON.stringify([input.accountId, input.host, input.sessionId ?? null, input.turnId])).digest().subarray(0, 16);
+  digest2[6] = digest2[6] & 15 | 80;
+  digest2[8] = digest2[8] & 63 | 128;
+  const hex = digest2.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 function companionDisabled(env = process.env) {
@@ -26859,15 +27018,15 @@ __export(workspace_binding_exports, {
   resolveGitWorkspaceIdentity: () => resolveGitWorkspaceIdentity,
   writeWorkspaceBinding: () => writeWorkspaceBinding
 });
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { constants, promises as fs5 } from "node:fs";
-import os7 from "node:os";
-import path8 from "node:path";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { constants as constants2, promises as fs7 } from "node:fs";
+import os9 from "node:os";
+import path10 from "node:path";
 async function homeDirectories() {
-  const home = os7.homedir();
+  const home = os9.homedir();
   if (!home) return [];
-  const resolved = path8.resolve(home);
-  const real = await fs5.realpath(resolved).catch(() => resolved);
+  const resolved = path10.resolve(home);
+  const real = await fs7.realpath(resolved).catch(() => resolved);
   return real === resolved ? [resolved] : [resolved, real];
 }
 function coversHome(dir, homes) {
@@ -26875,8 +27034,8 @@ function coversHome(dir, homes) {
 }
 async function isTooBroadForWorkspaceBinding(dir) {
   const homes = await homeDirectories();
-  const resolved = path8.resolve(dir);
-  const real = await fs5.realpath(resolved).catch(() => resolved);
+  const resolved = path10.resolve(dir);
+  const real = await fs7.realpath(resolved).catch(() => resolved);
   return coversHome(resolved, homes) || coversHome(real, homes);
 }
 async function findIgnoredBroadWorkspaceBinding() {
@@ -26884,13 +27043,13 @@ async function findIgnoredBroadWorkspaceBinding() {
   for (const home of homes) {
     let dir = home;
     for (let i = 0; i < 64; i++) {
-      const candidate = path8.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
+      const candidate = path10.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
       try {
-        const parsed = JSON.parse(await fs5.readFile(candidate, "utf8"));
+        const parsed = JSON.parse(await fs7.readFile(candidate, "utf8"));
         if (typeof parsed.account_id === "string" && parsed.account_id) return candidate;
       } catch {
       }
-      const parent = path8.dirname(dir);
+      const parent = path10.dirname(dir);
       if (parent === dir) break;
       dir = parent;
     }
@@ -26898,13 +27057,13 @@ async function findIgnoredBroadWorkspaceBinding() {
   return null;
 }
 async function walkForWorkspaceBinding(startDir) {
-  let dir = path8.resolve(startDir);
+  let dir = path10.resolve(startDir);
   const homes = await homeDirectories();
   for (let i = 0; i < 64; i++) {
     if (coversHome(dir, homes)) return null;
-    const candidate = path8.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
+    const candidate = path10.join(dir, WORKSPACE_DIR_NAME, WORKSPACE_BINDING_FILE);
     try {
-      const raw = await fs5.readFile(candidate, "utf8");
+      const raw = await fs7.readFile(candidate, "utf8");
       const parsed = JSON.parse(raw);
       if (typeof parsed.account_id === "string" && parsed.account_id) {
         return {
@@ -26918,7 +27077,7 @@ async function walkForWorkspaceBinding(startDir) {
       }
     } catch {
     }
-    const parent = path8.dirname(dir);
+    const parent = path10.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
@@ -26927,7 +27086,7 @@ async function walkForWorkspaceBinding(startDir) {
 async function readSmallRegularFile(file2) {
   let before;
   try {
-    before = await fs5.lstat(file2);
+    before = await fs7.lstat(file2);
   } catch (error40) {
     return isFileNotFound(error40) ? { kind: "missing" } : { kind: "invalid" };
   }
@@ -26935,15 +27094,15 @@ async function readSmallRegularFile(file2) {
     if (before.isSymbolicLink() || !before.isFile() || before.size > GIT_POINTER_MAX_BYTES) {
       return { kind: "invalid" };
     }
-    const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
-    const handle = await fs5.open(file2, constants.O_RDONLY | noFollow);
+    const noFollow = typeof constants2.O_NOFOLLOW === "number" ? constants2.O_NOFOLLOW : 0;
+    const handle = await fs7.open(file2, constants2.O_RDONLY | noFollow);
     try {
       const opened = await handle.stat();
       if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size !== before.size || opened.size > GIT_POINTER_MAX_BYTES) {
         return { kind: "invalid" };
       }
       const bytes = await handle.readFile();
-      const [after, afterPath] = await Promise.all([handle.stat(), fs5.lstat(file2)]);
+      const [after, afterPath] = await Promise.all([handle.stat(), fs7.lstat(file2)]);
       if (afterPath.isSymbolicLink() || !afterPath.isFile() || after.dev !== opened.dev || after.ino !== opened.ino || after.size !== opened.size || afterPath.dev !== opened.dev || afterPath.ino !== opened.ino || afterPath.size !== opened.size || bytes.byteLength !== opened.size || bytes.includes(0)) {
         return { kind: "invalid" };
       }
@@ -26956,16 +27115,16 @@ async function readSmallRegularFile(file2) {
   }
 }
 function containedBy(parent, child) {
-  const relative = path8.relative(parent, child);
-  return relative === "" || relative !== ".." && !relative.startsWith(`..${path8.sep}`) && !path8.isAbsolute(relative);
+  const relative = path10.relative(parent, child);
+  return relative === "" || relative !== ".." && !relative.startsWith(`..${path10.sep}`) && !path10.isAbsolute(relative);
 }
 async function canonicalSafeDirectory(candidate) {
   try {
-    const before = await fs5.lstat(candidate);
+    const before = await fs7.lstat(candidate);
     if (before.isSymbolicLink() || !before.isDirectory()) return null;
-    await fs5.access(candidate, constants.R_OK | constants.X_OK);
-    const canonical = await fs5.realpath(candidate);
-    const after = await fs5.lstat(candidate);
+    await fs7.access(candidate, constants2.R_OK | constants2.X_OK);
+    const canonical = await fs7.realpath(candidate);
+    const after = await fs7.lstat(candidate);
     if (after.isSymbolicLink() || !after.isDirectory() || after.dev !== before.dev || after.ino !== before.ino) {
       return null;
     }
@@ -26982,24 +27141,24 @@ function gitIdentity(checkoutRoot, state, repositoryRoot = checkoutRoot) {
   };
 }
 async function resolveGitWorkspaceIdentity(startDir) {
-  const requested = path8.resolve(startDir);
+  const requested = path10.resolve(startDir);
   let canonicalStart;
   try {
-    canonicalStart = await fs5.realpath(requested);
-    const startEntry = await fs5.stat(canonicalStart);
+    canonicalStart = await fs7.realpath(requested);
+    const startEntry = await fs7.stat(canonicalStart);
     if (!startEntry.isDirectory()) return gitIdentity(canonicalStart, "unknown");
   } catch {
     return gitIdentity(requested, "unknown");
   }
   let dir = canonicalStart;
   for (let i = 0; i < 64; i++) {
-    const gitEntry = path8.join(dir, ".git");
+    const gitEntry = path10.join(dir, ".git");
     let entry;
     try {
-      entry = await fs5.lstat(gitEntry);
+      entry = await fs7.lstat(gitEntry);
     } catch (error40) {
       if (!isFileNotFound(error40)) return gitIdentity(dir, "unknown");
-      const parent = path8.dirname(dir);
+      const parent = path10.dirname(dir);
       if (parent === dir) return gitIdentity(canonicalStart, "none");
       dir = parent;
       continue;
@@ -27020,16 +27179,16 @@ async function resolveGitWorkspaceIdentity(startDir) {
     if (!pointerValue) return gitIdentity(checkoutRoot, "unknown");
     let gitDirCandidate;
     try {
-      gitDirCandidate = path8.isAbsolute(pointerValue) ? pointerValue : path8.resolve(checkoutRoot, pointerValue);
+      gitDirCandidate = path10.isAbsolute(pointerValue) ? pointerValue : path10.resolve(checkoutRoot, pointerValue);
     } catch {
       return gitIdentity(checkoutRoot, "unknown");
     }
     const gitDir = await canonicalSafeDirectory(gitDirCandidate);
     if (!gitDir) return gitIdentity(checkoutRoot, "unknown");
-    const commonRead = await readSmallRegularFile(path8.join(gitDir, "commondir"));
+    const commonRead = await readSmallRegularFile(path10.join(gitDir, "commondir"));
     if (commonRead.kind === "missing") {
-      const gitDirParent = path8.dirname(gitDir);
-      const looksLikeWorktreeAdmin = path8.basename(gitDirParent) === "worktrees" && path8.basename(path8.dirname(gitDirParent)) === ".git";
+      const gitDirParent = path10.dirname(gitDir);
+      const looksLikeWorktreeAdmin = path10.basename(gitDirParent) === "worktrees" && path10.basename(path10.dirname(gitDirParent)) === ".git";
       if (looksLikeWorktreeAdmin) return gitIdentity(checkoutRoot, "unknown");
       return gitIdentity(checkoutRoot, "main");
     }
@@ -27041,22 +27200,22 @@ async function resolveGitWorkspaceIdentity(startDir) {
     if (!commonValue) return gitIdentity(checkoutRoot, "unknown");
     let commonCandidate;
     try {
-      commonCandidate = path8.isAbsolute(commonValue) ? commonValue : path8.resolve(gitDir, commonValue);
+      commonCandidate = path10.isAbsolute(commonValue) ? commonValue : path10.resolve(gitDir, commonValue);
     } catch {
       return gitIdentity(checkoutRoot, "unknown");
     }
     const commonDir = await canonicalSafeDirectory(commonCandidate);
     if (!commonDir) return gitIdentity(checkoutRoot, "unknown");
-    const worktreesDir = path8.join(commonDir, "worktrees");
-    if (path8.basename(commonDir) !== ".git" || gitDir === worktreesDir || !containedBy(worktreesDir, gitDir)) {
+    const worktreesDir = path10.join(commonDir, "worktrees");
+    if (path10.basename(commonDir) !== ".git" || gitDir === worktreesDir || !containedBy(worktreesDir, gitDir)) {
       return gitIdentity(checkoutRoot, "unknown");
     }
-    const repositoryRoot = path8.dirname(commonDir);
-    const repositoryGitDir = await canonicalSafeDirectory(path8.join(repositoryRoot, ".git"));
+    const repositoryRoot = path10.dirname(commonDir);
+    const repositoryGitDir = await canonicalSafeDirectory(path10.join(repositoryRoot, ".git"));
     if (!repositoryGitDir || repositoryGitDir !== commonDir) {
       return gitIdentity(checkoutRoot, "unknown");
     }
-    const reverseRead = await readSmallRegularFile(path8.join(gitDir, "gitdir"));
+    const reverseRead = await readSmallRegularFile(path10.join(gitDir, "gitdir"));
     if (reverseRead.kind !== "ok" || reverseRead.value.includes("\0")) {
       return gitIdentity(checkoutRoot, "unknown");
     }
@@ -27064,10 +27223,10 @@ async function resolveGitWorkspaceIdentity(startDir) {
     const reverseValue = reverseMatch?.[1];
     if (!reverseValue) return gitIdentity(checkoutRoot, "unknown");
     try {
-      const reverseCandidate = path8.isAbsolute(reverseValue) ? reverseValue : path8.resolve(gitDir, reverseValue);
+      const reverseCandidate = path10.isAbsolute(reverseValue) ? reverseValue : path10.resolve(gitDir, reverseValue);
       const [reverseTarget, checkoutGitFile] = await Promise.all([
-        fs5.realpath(reverseCandidate),
-        fs5.realpath(gitEntry)
+        fs7.realpath(reverseCandidate),
+        fs7.realpath(gitEntry)
       ]);
       if (reverseTarget !== checkoutGitFile) return gitIdentity(checkoutRoot, "unknown");
     } catch {
@@ -27082,7 +27241,7 @@ async function findWorkspaceBinding(startDir) {
   const gitIdentity2 = await resolveGitWorkspaceIdentity(startDir);
   if (gitIdentity2.state !== "worktree") return direct;
   if (direct) {
-    const bindingRoot = await fs5.realpath(direct.workspaceRoot).catch(() => path8.resolve(direct.workspaceRoot));
+    const bindingRoot = await fs7.realpath(direct.workspaceRoot).catch(() => path10.resolve(direct.workspaceRoot));
     if (containedBy(gitIdentity2.checkout_root, bindingRoot)) return direct;
   }
   return walkForWorkspaceBinding(gitIdentity2.repository_root);
@@ -27091,31 +27250,31 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
   if (typeof binding.account_id !== "string" || binding.account_id.length === 0) {
     throw new Error("Workspace binding account_id is required.");
   }
-  const root = await fs5.realpath(path8.resolve(workspaceRoot));
-  const rootEntry = await fs5.stat(root);
+  const root = await fs7.realpath(path10.resolve(workspaceRoot));
+  const rootEntry = await fs7.stat(root);
   if (!rootEntry.isDirectory()) throw new Error("Workspace root must be a directory.");
   if (await isTooBroadForWorkspaceBinding(root)) {
     throw new Error(
       `Refusing to link ${root}: it is your home folder or above it, so the link would cover every project inside it. Run this from inside the project folder instead.`
     );
   }
-  const dir = path8.join(root, WORKSPACE_DIR_NAME);
+  const dir = path10.join(root, WORKSPACE_DIR_NAME);
   try {
-    const entry = await fs5.lstat(dir);
+    const entry = await fs7.lstat(dir);
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
       throw new Error(`Refusing an unsafe Memlin workspace directory at ${dir}`);
     }
   } catch (error40) {
     if (!isFileNotFound(error40)) throw error40;
-    await fs5.mkdir(dir, { mode: 448, recursive: true });
-    const entry = await fs5.lstat(dir);
+    await fs7.mkdir(dir, { mode: 448, recursive: true });
+    const entry = await fs7.lstat(dir);
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
       throw new Error(`Refusing an unsafe Memlin workspace directory at ${dir}`);
     }
   }
-  const file2 = path8.join(dir, WORKSPACE_BINDING_FILE);
+  const file2 = path10.join(dir, WORKSPACE_BINDING_FILE);
   try {
-    const existing = await fs5.lstat(file2);
+    const existing = await fs7.lstat(file2);
     if (!existing.isFile() || existing.isSymbolicLink()) {
       throw new Error(`Refusing to replace an unsafe workspace binding at ${file2}`);
     }
@@ -27131,16 +27290,16 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
     null,
     2
   );
-  const temporary = path8.join(dir, `.config.${randomUUID3()}.tmp`);
+  const temporary = path10.join(dir, `.config.${randomUUID5()}.tmp`);
   let handle;
   try {
-    handle = await fs5.open(temporary, "wx", 384);
+    handle = await fs7.open(temporary, "wx", 384);
     await handle.writeFile(body + "\n", "utf8");
     await handle.sync();
     await handle.close();
     handle = void 0;
     await atomicRename(temporary, file2);
-    const installed = await fs5.lstat(file2);
+    const installed = await fs7.lstat(file2);
     if (!installed.isFile() || installed.isSymbolicLink()) {
       throw new Error(`Workspace binding verification failed at ${file2}`);
     }
@@ -27148,16 +27307,16 @@ async function writeWorkspaceBinding(workspaceRoot, binding) {
     return file2;
   } finally {
     await handle?.close().catch(() => void 0);
-    await fs5.unlink(temporary).catch(() => void 0);
+    await fs7.unlink(temporary).catch(() => void 0);
   }
 }
 async function clearWorkspaceBinding(workspaceRoot) {
-  const root = await fs5.realpath(path8.resolve(workspaceRoot));
-  const rootEntry = await fs5.stat(root);
+  const root = await fs7.realpath(path10.resolve(workspaceRoot));
+  const rootEntry = await fs7.stat(root);
   if (!rootEntry.isDirectory()) throw new Error("Workspace root must be a directory.");
-  const dir = path8.join(root, WORKSPACE_DIR_NAME);
+  const dir = path10.join(root, WORKSPACE_DIR_NAME);
   try {
-    const entry = await fs5.lstat(dir);
+    const entry = await fs7.lstat(dir);
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
       throw new Error(`Refusing an unsafe Memlin workspace directory at ${dir}`);
     }
@@ -27165,13 +27324,13 @@ async function clearWorkspaceBinding(workspaceRoot) {
     if (isFileNotFound(error40)) return false;
     throw error40;
   }
-  const file2 = path8.join(dir, WORKSPACE_BINDING_FILE);
+  const file2 = path10.join(dir, WORKSPACE_BINDING_FILE);
   try {
-    const entry = await fs5.lstat(file2);
+    const entry = await fs7.lstat(file2);
     if (!entry.isFile() || entry.isSymbolicLink()) {
       throw new Error(`Refusing to remove an unsafe workspace binding at ${file2}`);
     }
-    await fs5.unlink(file2);
+    await fs7.unlink(file2);
     await clearAllAuthRefusals();
     return true;
   } catch (error40) {
@@ -27194,25 +27353,168 @@ var init_workspace_binding = __esm({
   }
 });
 
+// packages/plugin-core/dist/capture-gap.js
+import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
+import { constants, promises as fs3, readdirSync } from "node:fs";
+import os2 from "node:os";
+import path3 from "node:path";
+
+// packages/plugin-core/dist/context-generation.js
+init_atomic_rename();
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, promises as fs2 } from "node:fs";
+import os from "node:os";
+import path2 from "node:path";
+function contextGenerationPath(identity) {
+  const key = createHash("sha256").update(JSON.stringify([identity.cwd, identity.host, identity.session_id ?? null])).digest("hex");
+  return path2.join(
+    process.env.MEMLIN_CONTEXT_GENERATION_DIR ?? path2.join(os.homedir(), ".config", "memlin", "context-generations"),
+    `${key}.json`
+  );
+}
+async function resetContextGeneration(identity) {
+  const file2 = contextGenerationPath(identity);
+  const generation = randomUUID();
+  const tmp = `${file2}.${generation}.tmp`;
+  await fs2.mkdir(path2.dirname(file2), { recursive: true, mode: 448 });
+  try {
+    await fs2.writeFile(tmp, JSON.stringify({ schema_version: 1, generation }), {
+      encoding: "utf8",
+      mode: 384
+    });
+    await atomicRename(tmp, file2);
+  } finally {
+    await fs2.rm(tmp, { force: true }).catch(() => {
+    });
+  }
+  return generation;
+}
+
+// packages/plugin-core/dist/capture-gap.js
+var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. Search Memlin for current evidence. If the task is unclear, ask the owner to restate it.";
+var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
+var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+var folder = (session) => path3.join(os2.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
+var active = (host, file2) => file2.startsWith(hash(host) + ".") && !file2.endsWith(".sealed");
+function hasCaptureGap(host, sessionId) {
+  if (!sessionId) return false;
+  try {
+    return readdirSync(folder(sessionId)).some((name) => active(host, name));
+  } catch (error40) {
+    return error40.code !== "ENOENT";
+  }
+}
+function scopeKey(scope) {
+  return hash([
+    scope.host,
+    scope.sessionId,
+    path3.resolve(scope.cwd),
+    scope.service,
+    scope.user,
+    scope.account,
+    scope.project
+  ]);
+}
+async function entries(session) {
+  const dir = folder(session);
+  try {
+    if (!(await fs3.lstat(dir)).isDirectory()) throw new Error("Invalid capture boundary directory");
+    return (await fs3.readdir(dir)).sort();
+  } catch (error40) {
+    if (error40.code === "ENOENT") return [];
+    throw error40;
+  }
+}
+async function read(session, file2) {
+  if (!/^[a-f0-9]{64}\.[a-f0-9-]{36}\.(gap|sealed)$/.test(file2))
+    throw new Error("Incomplete capture boundary");
+  const input = await fs3.open(
+    path3.join(folder(session), file2),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const stat = await input.stat();
+    if (!stat.isFile() || stat.size > 2048) throw new Error("Invalid capture boundary");
+    const record2 = JSON.parse(await input.readFile("utf8"));
+    if (record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
+      throw new Error("Invalid capture boundary");
+    return record2;
+  } finally {
+    await input.close();
+  }
+}
+async function excludedFloors(session) {
+  return Promise.all(
+    (await entries(session)).map(async (file2) => (await read(session, file2)).floor)
+  );
+}
+async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false) {
+  const name = hash(scope.host) + "." + randomUUID2();
+  const dir = folder(scope.sessionId);
+  await fs3.mkdir(dir, { recursive: true, mode: 448 });
+  if (!(await fs3.lstat(dir)).isDirectory()) throw new Error("Invalid capture boundary directory");
+  const pending = path3.join(dir, name + ".pending");
+  const file2 = await fs3.open(pending, "wx", 384);
+  try {
+    const record2 = JSON.stringify({
+      format: 1,
+      scope: scopeKey(scope),
+      route: scope.route ? hash(scope.route) : null,
+      floor: await sample()
+    });
+    await file2.writeFile(record2);
+    if (transcriptId && transcriptId !== scope.sessionId) {
+      const alias = folder(transcriptId);
+      await fs3.mkdir(alias, { recursive: true, mode: 448 });
+      if (!(await fs3.lstat(alias)).isDirectory())
+        throw new Error("Invalid capture boundary directory");
+      await fs3.writeFile(path3.join(alias, name + ".sealed"), record2, { flag: "wx", mode: 384 });
+    }
+  } finally {
+    await file2.close();
+  }
+  await fs3.rename(pending, path3.join(dir, name + (excludeOnly ? ".sealed" : ".gap")));
+  await resetContextGeneration({ cwd: scope.cwd, host: scope.host, session_id: scope.sessionId });
+}
+async function captureGapSnapshot(scope) {
+  const { host, sessionId, cwd } = scope;
+  const snapshot = (await entries(sessionId)).filter((file2) => active(host, file2));
+  if (!snapshot.length) return null;
+  for (const name of snapshot) {
+    const record2 = await read(sessionId, name);
+    if (!scope.route || record2.scope !== scopeKey(scope) || record2.route !== null && record2.route !== hash(scope.route))
+      throw new Error("Capture scope changed");
+  }
+  return async () => {
+    await resetContextGeneration({ cwd, host, session_id: sessionId });
+    for (const name of snapshot) {
+      await fs3.rename(
+        path3.join(folder(sessionId), name),
+        path3.join(folder(sessionId), name.replace(/\.gap$/, ".sealed"))
+      );
+    }
+  };
+}
+
 // packages/plugin-core/dist/remote-session-hook.js
 init_dist();
-import { promises as fs7 } from "node:fs";
-import os10 from "node:os";
-import path10 from "node:path";
-import { createHash, randomUUID as randomUUID5 } from "node:crypto";
+import { promises as fs9 } from "node:fs";
+import os12 from "node:os";
+import path12 from "node:path";
+import { createHash as createHash4, randomUUID as randomUUID7 } from "node:crypto";
 
 // packages/plugin-core/dist/client.js
-import { promises as fs6 } from "node:fs";
-import path9 from "node:path";
-import os9 from "node:os";
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { promises as fs8 } from "node:fs";
+import path11 from "node:path";
+import os11 from "node:os";
+import { randomUUID as randomUUID6 } from "node:crypto";
 
 // packages/plugin-core/dist/auth.js
 init_atomic_rename();
-import { promises as fs3 } from "node:fs";
-import path4 from "node:path";
-import os3 from "node:os";
-import { randomUUID } from "node:crypto";
+import { promises as fs5 } from "node:fs";
+import path6 from "node:path";
+import os5 from "node:os";
+import { randomUUID as randomUUID3 } from "node:crypto";
 
 // packages/plugin-core/dist/backend-error.js
 var MemlinApiError = class extends Error {
@@ -27291,7 +27593,7 @@ var AUTH0_DOMAIN = process.env.MEMLIN_AUTH0_DOMAIN || MEMLIN_PROD_AUTH0_DOMAIN;
 var AUTH0_CLIENT_ID = process.env.MEMLIN_AUTH0_CLIENT_ID || MEMLIN_PROD_AUTH0_CLIENT_ID;
 var AUTH0_AUDIENCE = process.env.MEMLIN_AUTH0_AUDIENCE ?? "https://api.memlin.ai";
 function persistedTokenFilePath() {
-  return process.env.MEMLIN_TOKEN_FILE || path4.join(os3.homedir(), ".config", "memlin", "token.json");
+  return process.env.MEMLIN_TOKEN_FILE || path6.join(os5.homedir(), ".config", "memlin", "token.json");
 }
 var AUTH_FILE_LOCK_TIMEOUT_MS = 15e3;
 var AUTH_FILE_LOCK_STALE_MS = 2 * 6e4;
@@ -27301,19 +27603,19 @@ function authFileLockPath() {
 }
 async function acquireAuthFileLock() {
   const file2 = authFileLockPath();
-  const owner = `${process.pid}:${randomUUID()}`;
-  await fs3.mkdir(path4.dirname(file2), { recursive: true });
+  const owner = `${process.pid}:${randomUUID3()}`;
+  await fs5.mkdir(path6.dirname(file2), { recursive: true });
   const deadline = Date.now() + AUTH_FILE_LOCK_TIMEOUT_MS;
   while (true) {
     try {
-      const handle = await fs3.open(file2, "wx", 384);
+      const handle = await fs5.open(file2, "wx", 384);
       try {
         await handle.writeFile(owner, "utf8");
         await handle.sync();
       } catch (error40) {
         await handle.close().catch(() => {
         });
-        await fs3.rm(file2, { force: true }).catch(() => {
+        await fs5.rm(file2, { force: true }).catch(() => {
         });
         throw error40;
       }
@@ -27323,16 +27625,16 @@ async function acquireAuthFileLock() {
         released = true;
         await handle.close().catch(() => {
         });
-        const currentOwner = await fs3.readFile(file2, "utf8").catch(() => null);
-        if (currentOwner === owner) await fs3.rm(file2, { force: true }).catch(() => {
+        const currentOwner = await fs5.readFile(file2, "utf8").catch(() => null);
+        if (currentOwner === owner) await fs5.rm(file2, { force: true }).catch(() => {
         });
       };
     } catch (error40) {
       if (error40.code !== "EEXIST") throw error40;
       try {
-        const stat = await fs3.stat(file2);
+        const stat = await fs5.stat(file2);
         if (Date.now() - stat.mtimeMs > AUTH_FILE_LOCK_STALE_MS) {
-          await fs3.rm(file2, { force: true });
+          await fs5.rm(file2, { force: true });
           continue;
         }
       } catch (statError) {
@@ -27356,7 +27658,7 @@ async function withAuthFileLock(operation) {
 }
 async function readPersistedToken() {
   try {
-    const raw = await fs3.readFile(persistedTokenFilePath(), "utf8");
+    const raw = await fs5.readFile(persistedTokenFilePath(), "utf8");
     return JSON.parse(raw);
   } catch {
     return null;
@@ -27364,14 +27666,14 @@ async function readPersistedToken() {
 }
 async function writePersistedToken(t) {
   const file2 = persistedTokenFilePath();
-  await fs3.mkdir(path4.dirname(file2), { recursive: true });
-  const tmp = path4.join(
-    path4.dirname(file2),
-    `${path4.basename(file2)}.tmp-${process.pid}-${randomUUID()}`
+  await fs5.mkdir(path6.dirname(file2), { recursive: true });
+  const tmp = path6.join(
+    path6.dirname(file2),
+    `${path6.basename(file2)}.tmp-${process.pid}-${randomUUID3()}`
   );
   const previous = await readPersistedToken().catch(() => null);
-  await fs3.writeFile(tmp, JSON.stringify(t, null, 2), { mode: 384 });
-  await fs3.chmod(tmp, 384).catch(() => {
+  await fs5.writeFile(tmp, JSON.stringify(t, null, 2), { mode: 384 });
+  await fs5.chmod(tmp, 384).catch(() => {
   });
   await atomicRename(tmp, file2);
   await clearRefusalsIfAccountsChanged(previous?.access_token ?? null, t.access_token);
@@ -27491,9 +27793,9 @@ init_atomic_rename();
 // packages/plugin-core/dist/memlin-api-client.js
 init_dist();
 init_auth_refusal();
-import { readFileSync as readFileSync2 } from "node:fs";
+import { readFileSync as readFileSync3 } from "node:fs";
 import crypto3 from "node:crypto";
-import os8 from "node:os";
+import os10 from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27601,21 +27903,21 @@ import {
   linkSync,
   mkdirSync,
   openSync,
-  readFileSync,
+  readFileSync as readFileSync2,
   renameSync,
   statSync,
   unlinkSync,
   writeFileSync
 } from "node:fs";
-import { randomUUID as randomUUID2 } from "node:crypto";
-import os4 from "node:os";
-import path5 from "node:path";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import os6 from "node:os";
+import path7 from "node:path";
 var COMPUTER_ID_FILE_ENV = "MEMLIN_COMPUTER_ID_FILE";
 var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var NIL = "00000000-0000-0000-0000-000000000000";
 var IN_PROGRESS_MS = 2e3;
 function computerIdFilePath() {
-  return process.env[COMPUTER_ID_FILE_ENV] || path5.join(os4.homedir(), ".config", "memlin", "computer-id.json");
+  return process.env[COMPUTER_ID_FILE_ENV] || path7.join(os6.homedir(), ".config", "memlin", "computer-id.json");
 }
 function validId(value) {
   if (typeof value !== "string") return null;
@@ -27625,7 +27927,7 @@ function validId(value) {
 function readFileId(file2) {
   let text2;
   try {
-    text2 = readFileSync(file2, "utf8");
+    text2 = readFileSync2(file2, "utf8");
   } catch {
     return { id: null, exists: false, youngMs: Infinity };
   }
@@ -27648,14 +27950,14 @@ function sleepSync(ms) {
   }
 }
 function publish(file2, id) {
-  const dir = path5.dirname(file2);
+  const dir = path7.dirname(file2);
   mkdirSync(dir, { recursive: true, mode: 448 });
   const body = JSON.stringify(
     { version: 1, computer_id: id, created_at: (/* @__PURE__ */ new Date()).toISOString() },
     null,
     2
   );
-  const tmp = path5.join(dir, `.computer-id.${process.pid}.${randomUUID2().slice(0, 8)}.tmp`);
+  const tmp = path7.join(dir, `.computer-id.${process.pid}.${randomUUID4().slice(0, 8)}.tmp`);
   writeFileSync(tmp, body, { mode: 384, flag: "wx" });
   try {
     linkSync(tmp, file2);
@@ -27689,10 +27991,10 @@ function publish(file2, id) {
 function resolveComputerId(file2) {
   try {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const read = readFileId(file2);
-      if (read.id) return read.id;
-      if (read.exists) {
-        if (read.youngMs < IN_PROGRESS_MS) {
+      const read2 = readFileId(file2);
+      if (read2.id) return read2.id;
+      if (read2.exists) {
+        if (read2.youngMs < IN_PROGRESS_MS) {
           sleepSync(50);
           const again = readFileId(file2);
           if (again.id) return again.id;
@@ -27703,7 +28005,7 @@ function resolveComputerId(file2) {
         } catch {
         }
       }
-      const minted = randomUUID2();
+      const minted = randomUUID4();
       if (publish(file2, minted)) return minted;
     }
   } catch {
@@ -27726,8 +28028,8 @@ function computerIdHeaders() {
 }
 
 // packages/plugin-core/dist/host.js
-import os5 from "node:os";
-import path6 from "node:path";
+import os7 from "node:os";
+import path8 from "node:path";
 var BaseHost = class {
   constructor(kind, home) {
     this.kind = kind;
@@ -27739,42 +28041,42 @@ var BaseHost = class {
     return this.home;
   }
   plansDir() {
-    return path6.join(this.home, "plans");
+    return path8.join(this.home, "plans");
   }
 };
 var ClaudeCodeHost = class extends BaseHost {
   constructor() {
-    super("claude-code", path6.join(os5.homedir(), ".claude"));
+    super("claude-code", path8.join(os7.homedir(), ".claude"));
   }
 };
 var CursorHost = class extends BaseHost {
   constructor() {
-    super("cursor", path6.join(os5.homedir(), ".config", "memlin"));
+    super("cursor", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var CodexHost = class extends BaseHost {
   constructor() {
-    super("codex", path6.join(os5.homedir(), ".config", "memlin"));
+    super("codex", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var WindsurfHost = class extends BaseHost {
   constructor() {
-    super("windsurf", path6.join(os5.homedir(), ".config", "memlin"));
+    super("windsurf", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var AntigravityHost = class extends BaseHost {
   constructor() {
-    super("antigravity", path6.join(os5.homedir(), ".config", "memlin"));
+    super("antigravity", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var VSCodeHost = class extends BaseHost {
   constructor() {
-    super("vscode", path6.join(os5.homedir(), ".config", "memlin"));
+    super("vscode", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var CompanionHost = class extends BaseHost {
   constructor() {
-    super("companion", path6.join(os5.homedir(), ".config", "memlin"));
+    super("companion", path8.join(os7.homedir(), ".config", "memlin"));
   }
 };
 var HOSTS2 = {
@@ -27793,10 +28095,12 @@ function resolveHost() {
 }
 
 // packages/plugin-core/dist/private-mode.js
+import { constants as fsConstants2, promises as fs6 } from "node:fs";
+import { createHash as createHash3 } from "node:crypto";
+import { StringDecoder } from "node:string_decoder";
+import path9 from "node:path";
+import os8 from "node:os";
 init_atomic_rename();
-import { promises as fs4 } from "node:fs";
-import path7 from "node:path";
-import os6 from "node:os";
 var PRIVATE_HEADER = "Memlin-Private";
 var PRIVATE_UNTIL_HEADER = "Memlin-Private-Until";
 var PRIVATE_LEVEL_HEADER = "Memlin-Private-Level";
@@ -27830,15 +28134,18 @@ var PRIVATE_ALLOWED_WRITES = [
   "POST /deploy-guard"
 ];
 var DENIED_TTL_MS = 10 * 60 * 1e3;
-var FLOOR_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
 function stateFile() {
-  return path7.join(os6.homedir(), ".config", "memlin", "private-sessions.json");
+  return path9.join(os8.homedir(), ".config", "memlin", "private-sessions.json");
 }
 async function readPrivateState() {
   try {
-    const parsed = JSON.parse(await fs4.readFile(stateFile(), "utf8"));
+    const parsed = JSON.parse(await fs6.readFile(stateFile(), "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.floors !== void 0 && (!parsed.floors || typeof parsed.floors !== "object" || Array.isArray(parsed.floors))) {
+      throw new Error("Invalid private capture state");
+    }
     return { ...parsed, sessions: parsed.sessions ?? {} };
-  } catch {
+  } catch (error40) {
+    if (error40.code !== "ENOENT") throw error40;
     return { sessions: {} };
   }
 }
@@ -27852,13 +28159,10 @@ async function writePrivateState(state, now) {
   for (const [id, entry] of Object.entries(state.accounts ?? {})) {
     if (entry.until !== null && entry.until <= now) delete state.accounts?.[id];
   }
-  for (const [id, floor] of Object.entries(state.floors ?? {})) {
-    if (now - floor.at > FLOOR_TTL_MS) delete state.floors?.[id];
-  }
   const file2 = stateFile();
-  await fs4.mkdir(path7.dirname(file2), { recursive: true });
+  await fs6.mkdir(path9.dirname(file2), { recursive: true });
   const tmp = `${file2}.${process.pid}.${Date.now()}.tmp`;
-  await fs4.writeFile(tmp, JSON.stringify(state, null, 2), { mode: 384 });
+  await fs6.writeFile(tmp, JSON.stringify(state, null, 2), { mode: 384 });
   await atomicRename(tmp, file2);
 }
 function envLevel() {
@@ -27906,8 +28210,8 @@ async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader
   if (!header || header === "off") until = void 0;
   else if (header === "infinity") until = null;
   else {
-    const at = Date.parse(header);
-    until = Number.isFinite(at) && at > now ? at : void 0;
+    const at2 = Date.parse(header);
+    until = Number.isFinite(at2) && at2 > now ? at2 : void 0;
   }
   const level = normalizeLevel(levelHeader);
   if (until !== void 0 && level === "private" && state.denied?.[accountId]) {
@@ -27924,30 +28228,223 @@ async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader
   await writePrivateState(state, now);
 }
 async function raiseFloor(state, sessionId, transcriptPath, now) {
-  let chars = null;
+  let floor = { chars: null, at: now };
   if (transcriptPath) {
+    let handle;
     try {
-      chars = (await fs4.readFile(transcriptPath, "utf8")).length;
+      handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new Error("Not a transcript file");
+      const prefix = await fingerprintPrefix(handle, stat.size);
+      const after = await handle.stat();
+      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs)
+        throw new Error("Transcript changed while marking private boundary");
+      floor = { ...prefix, bytes: stat.size, at: now };
     } catch {
+    } finally {
+      await handle?.close().catch(() => {
+      });
     }
   }
   const prev = state.floors?.[sessionId];
-  if (prev && (prev.chars === null || chars === null)) chars = null;
-  else if (prev && chars !== null) chars = Math.max(prev.chars, chars);
-  state.floors = { ...state.floors, [sessionId]: { chars, at: now } };
+  if (prev?.chars === null || prev && floor.chars !== null && prev.chars > floor.chars) {
+    floor = { chars: null, at: now };
+  }
+  state.floors = { ...state.floors, [sessionId]: floor };
+}
+async function fingerprintPrefix(handle, bytes) {
+  const hash2 = createHash3("sha256");
+  const decoder = new StringDecoder("utf8");
+  const buffer = Buffer.alloc(64 * 1024);
+  let offset2 = 0;
+  let chars = 0;
+  while (offset2 < bytes) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, bytes - offset2),
+      offset2
+    );
+    if (!bytesRead) throw new Error("Transcript prefix changed while reading");
+    const chunk = buffer.subarray(0, bytesRead);
+    hash2.update(chunk);
+    chars += decoder.write(chunk).length;
+    offset2 += bytesRead;
+  }
+  chars += decoder.end().length;
+  return { chars, sha256: hash2.digest("hex") };
+}
+function verifiedFloorShape(floor) {
+  return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
+}
+var digest = (text2) => createHash3("sha256").update(text2).digest("hex");
+async function sampleCaptureFloor(transcript) {
+  const state = { sessions: {} };
+  await raiseFloor(state, "sample", transcript, Date.now());
+  return state.floors.sample;
+}
+async function captureFloor(sessionId) {
+  const [state, cutoffs] = await Promise.all([readPrivateState(), excludedFloors(sessionId)]);
+  let floor = state.floors?.[sessionId];
+  for (const value of cutoffs) {
+    const next = value;
+    if (!verifiedFloorShape(next) || floor && !verifiedFloorShape(floor))
+      return { chars: null, at: 0 };
+    if (!floor || next.bytes > floor.bytes || next.bytes === floor.bytes && next.at > floor.at)
+      floor = next;
+  }
+  return floor;
+}
+async function currentCaptureBoundary(sessionId) {
+  const floor = await captureFloor(sessionId);
+  if (floor !== void 0 && !verifiedFloorShape(floor))
+    throw new Error("Unverified privacy floor");
+  return digest(JSON.stringify(floor ?? null));
+}
+async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal) {
+  if (size <= 0 || size > 128 * 1024 * 1024) throw new Error("Invalid transcript size");
+  const transcript = digest(path9.resolve(transcriptPath));
+  const boundary = digest(JSON.stringify(floor ?? null));
+  for (const source of sources) {
+    if (source.transcript !== transcript || source.boundary !== boundary || !Number.isSafeInteger(source.bytes) || source.bytes <= (floor?.bytes ?? 0) || source.bytes > size)
+      throw new Error("Unverified transcript identity");
+  }
+  const hash2 = createHash3("sha256");
+  const buffer = Buffer.alloc(64 * 1024);
+  let offset2 = 0;
+  const points = [...floor ? [floor] : [], ...sources].sort((a, b) => a.bytes - b.bytes);
+  const advance2 = async (end) => {
+    while (offset2 < end) {
+      signal?.throwIfAborted();
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        Math.min(buffer.length, end - offset2),
+        offset2
+      );
+      if (!bytesRead) throw new Error("Incomplete transcript prefix");
+      hash2.update(buffer.subarray(0, bytesRead));
+      offset2 += bytesRead;
+    }
+  };
+  for (const point of points) {
+    await advance2(point.bytes);
+    if (hash2.copy().digest("hex") !== point.sha256) throw new Error("Changed transcript prefix");
+  }
+  if (includeCurrent) await advance2(size);
+  return { transcript, boundary, bytes: offset2, sha256: hash2.digest("hex") };
+}
+async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, rejectOversize = false, selectRecord, verification) {
+  let handle;
+  try {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) return null;
+    const floor = sessionId ? await captureFloor(sessionId) : void 0;
+    if (floor !== void 0 && !verifiedFloorShape(floor)) return unverifiableCaptureBoundary();
+    handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size <= 0 || rejectOversize && stat.size > maxBytes) return null;
+    if (!verification && floor && (stat.size < floor.bytes || (await fingerprintPrefix(handle, floor.bytes)).sha256 !== floor.sha256))
+      return unverifiableCaptureBoundary();
+    let source;
+    if (verification) {
+      source = await verifyPrefixes(
+        handle,
+        transcriptPath,
+        stat.size,
+        floor,
+        verification.previous,
+        true
+      );
+    }
+    const scanBytes = selectRecord ? 16 * 1024 * 1024 : maxBytes;
+    const offset2 = Math.max(floor?.bytes ?? 0, stat.size - scanBytes);
+    let startsMidRecord = false;
+    if (offset2 > 0) {
+      const previous = Buffer.alloc(1);
+      await handle.read(previous, 0, 1, offset2 - 1);
+      startsMidRecord = previous[0] !== 10;
+    }
+    if (selectRecord) {
+      const raw2 = await selectedRecordTail(
+        handle,
+        offset2,
+        stat.size,
+        maxBytes,
+        startsMidRecord,
+        selectRecord
+      );
+      const after2 = await handle.stat();
+      if (after2.size !== stat.size || after2.mtimeMs !== stat.mtimeMs) return "";
+      if (source) verification.captured(source);
+      return raw2;
+    }
+    const buffer = Buffer.alloc(stat.size - offset2);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset2);
+    let raw = buffer.subarray(0, bytesRead).toString("utf8");
+    if (startsMidRecord) {
+      const newline = raw.indexOf("\n");
+      raw = newline < 0 ? "" : raw.slice(newline + 1);
+    }
+    const after = await handle.stat();
+    if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) return "";
+    return raw;
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => {
+    });
+  }
+}
+async function selectedRecordTail(handle, offset2, end, maxBytes, discardFirst, selectRecord) {
+  const buffer = Buffer.alloc(64 * 1024);
+  const decoder = new StringDecoder("utf8");
+  const kept = [];
+  let keptBytes = 0;
+  let pending = "";
+  const retain = (line) => {
+    const text2 = selectRecord(line);
+    if (!text2) return;
+    const bytes = Buffer.byteLength(text2) + 1;
+    if (bytes > maxBytes) throw new Error("Capture record exceeds retained-message budget");
+    while (kept.length && keptBytes + bytes > maxBytes) keptBytes -= kept.shift().bytes;
+    kept.push({ text: text2, bytes });
+    keptBytes += bytes;
+  };
+  while (offset2 < end) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, end - offset2),
+      offset2
+    );
+    if (!bytesRead) throw new Error("Transcript changed while reading");
+    offset2 += bytesRead;
+    pending += decoder.write(buffer.subarray(0, bytesRead));
+    let newline;
+    while ((newline = pending.indexOf("\n")) >= 0) {
+      const line = pending.slice(0, newline);
+      pending = pending.slice(newline + 1);
+      if (discardFirst) discardFirst = false;
+      else retain(line);
+    }
+    if (discardFirst) pending = "";
+    if (pending.length > 2 * 1024 * 1024) throw new Error("Capture record exceeds scan budget");
+  }
+  pending += decoder.end();
+  if (!discardFirst && pending) retain(pending);
+  return kept.map(({ text: text2 }) => text2).join("\n");
+}
+function unverifiableCaptureBoundary() {
+  process.stderr.write(
+    "[memlin] Memory capture paused: the private transcript boundary cannot be verified. Start a new session to resume capture.\n"
+  );
+  return "";
 }
 async function markPrivateTranscript(sessionId, transcriptPath, now = Date.now()) {
   if (!sessionId) return;
   const state = await readPrivateState();
   await raiseFloor(state, sessionId, transcriptPath, now);
   await writePrivateState(state, now);
-}
-async function transcriptPastPrivateFloor(sessionId, raw) {
-  if (!sessionId) return raw;
-  const floor = (await readPrivateState()).floors?.[sessionId];
-  if (!floor) return raw;
-  if (floor.chars === null || raw.length < floor.chars) return "";
-  return raw.slice(floor.chars);
 }
 function isPrivateAllowedWrite(method, pathAndQuery) {
   if (method === "GET") return true;
@@ -27958,12 +28455,12 @@ function isPrivateAllowedWrite(method, pathAndQuery) {
 // packages/plugin-core/dist/memlin-api-client.js
 var DEFAULT_API_URL = "https://memlin.ai/api/v1";
 function agentDevice() {
-  return process.env.MEMLIN_AGENT_DEVICE || os8.hostname() || "unknown";
+  return process.env.MEMLIN_AGENT_DEVICE || os10.hostname() || "unknown";
 }
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.53";
+  cachedAgentVersion = "0.1.54";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -27996,11 +28493,11 @@ function isRetriableNetworkError(error40) {
   if (error40 instanceof Error && (error40.name === "TimeoutError" || error40.name === "AbortError")) {
     return true;
   }
-  let current = error40;
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    const code = current.code;
+  let current2 = error40;
+  for (let depth = 0; current2 instanceof Error && depth < 5; depth++) {
+    const code = current2.code;
     if (code && RETRIABLE_NETWORK_CODES.has(code)) return true;
-    current = current.cause;
+    current2 = current2.cause;
   }
   return false;
 }
@@ -28121,7 +28618,7 @@ var MemlinApiClient = class {
   async authHeaders(includeAccount = true, override = {}) {
     const token = await this.cfg.getAccessToken();
     const kind = override.agentKind ?? resolveHost().kind;
-    const version2 = override.agentKind === void 0 ? agentVersion() : override.agentVersion ?? "dev";
+    const version3 = override.agentKind === void 0 ? agentVersion() : override.agentVersion ?? "dev";
     const h = {
       Authorization: `Bearer ${token}`,
       [AGENT_KIND_HEADER]: kind,
@@ -28129,10 +28626,10 @@ var MemlinApiClient = class {
       // The computer's permanent id, so a rename is not a new computer. Absent
       // for a named agent (MEMLIN_AGENT_DEVICE) and on a profile that cannot keep it.
       ...computerIdHeaders(),
-      [AGENT_VERSION_HEADER]: version2,
+      [AGENT_VERSION_HEADER]: version3,
       [AGENT_CAPABILITIES_HEADER]: (override.agentKind ? AGENT_EXPECTED_CAPABILITIES[kind] : agentCapabilities()).join(","),
-      [AGENT_PLATFORM_HEADER]: process.env.MEMLIN_AGENT_PLATFORM || os8.platform(),
-      [AGENT_ARCHITECTURE_HEADER]: process.env.MEMLIN_AGENT_ARCH || os8.arch()
+      [AGENT_PLATFORM_HEADER]: process.env.MEMLIN_AGENT_PLATFORM || os10.platform(),
+      [AGENT_ARCHITECTURE_HEADER]: process.env.MEMLIN_AGENT_ARCH || os10.arch()
     };
     if (includeAccount && this.cfg.accountId) {
       h["Memlin-Account-Id"] = this.cfg.accountId;
@@ -28143,6 +28640,8 @@ var MemlinApiClient = class {
   }
   async request(method, pathAndQuery, body, opts = {}) {
     const url2 = `${this.cfg.baseUrl.replace(/\/+$/, "")}${pathAndQuery}`;
+    const signal = this.cfg.signal && opts.signal ? AbortSignal.any([this.cfg.signal, opts.signal]) : this.cfg.signal ?? opts.signal;
+    signal?.throwIfAborted();
     this.throwIfPrivateWrite(method, pathAndQuery);
     const refusalAccountId = this.refusalAccountId(opts.includeAccount ?? true, opts.accountId);
     await this.throwIfAuthRefused(method, pathAndQuery, refusalAccountId);
@@ -28170,19 +28669,20 @@ var MemlinApiClient = class {
           method,
           headers,
           // A dead socket must abort rather than hang the caller forever.
-          signal: opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal,
+          signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
           ...body !== void 0 ? { body: JSON.stringify(body) } : {}
         });
         text2 = await res.text();
       } catch (error40) {
+        signal?.throwIfAborted();
         if (attempt < maxAttempts && isRetriableNetworkError(error40)) {
-          await delay(this.backoffMs(attempt));
+          await delayWithSignal(this.backoffMs(attempt), signal);
           continue;
         }
         throw unreachableError(url2, error40, timeoutMs);
       }
       if (idempotent && attempt < maxAttempts && RETRIABLE_STATUS.has(res.status)) {
-        await delay(this.backoffMs(attempt));
+        await delayWithSignal(this.backoffMs(attempt), signal);
         continue;
       }
       let parsed = null;
@@ -28207,10 +28707,13 @@ var MemlinApiClient = class {
       if (!res.ok) {
         const serverError = parsed?.error;
         const errMsg = typeof serverError === "string" && serverError ? singleLine(serverError, 300) : describeOpaqueBody(res.status, text2);
+        const captureCode = pathAndQuery === "/scribe/session-context" && typeof refusedCode === "string" && /^session_context_(deadline|unavailable)_(auth|validate|scope|policy|funding|model_routing|provider|metering|parse)$/.test(
+          refusedCode
+        ) ? refusedCode : void 0;
         throw new MemlinApiError(
           `${method} ${pathAndQuery} \u2192 ${res.status}: ${errMsg}`,
           res.status,
-          refusalCode ?? (privateRefusal ? refusedCode : void 0)
+          refusalCode ?? (privateRefusal ? refusedCode : captureCode)
         );
       }
       return parsed;
@@ -28468,7 +28971,7 @@ var MemlinApiClient = class {
     if (opts.has_trigger) qs.set("has_trigger", "true");
     if (opts.path) qs.set("path", opts.path);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    const res = await this.request("GET", `/documents${suffix}`, void 0, { accountId: callOpts.accountId });
+    const res = await this.request("GET", `/documents${suffix}`, void 0, callOpts);
     return res.documents.map((d) => {
       const { status, ...rest } = d;
       return status == null ? rest : { ...rest, status };
@@ -28577,12 +29080,13 @@ var MemlinApiClient = class {
   async backfillPlanRow(documentId) {
     return this.request("POST", "/plans", { document_id: documentId }, { requestTimeoutMs: 8e3 });
   }
-  async lightStatus(accountId) {
+  async lightStatus(accountId, opts = {}) {
     try {
       return (await this.request("GET", "/light", void 0, {
         accountId,
         requestTimeoutMs: 1500,
-        maxRetries: 0
+        maxRetries: opts.maxRetries ?? 0,
+        ...opts.signal ? { signal: opts.signal } : {}
       })).light;
     } catch (error40) {
       if (error40.status === 404) return null;
@@ -28591,9 +29095,7 @@ var MemlinApiClient = class {
   }
   /** POST /documents — create or update a document. */
   async writeDocument(input, callOpts = {}) {
-    return this.request("POST", "/documents", input, {
-      accountId: callOpts.accountId
-    });
+    return this.request("POST", "/documents", input, callOpts);
   }
   /** POST /memory/task-notes (hold) — save a note written during a running
    *  task as pending: held in the project inbox until the task's outcome is
@@ -29108,14 +29610,14 @@ var MemlinApiClient = class {
   async proposeMemory(input, opts = {}) {
     return this.request("POST", "/memory/propose", input, { accountId: opts.accountId });
   }
+  /** Bounded owner-quote selection; never writes approvals or workflow state. */
+  async captureSessionContext(input, opts = {}) {
+    return this.request("POST", "/scribe/session-context", input, opts);
+  }
   /**
-   * POST /scribe/diff — Phase 2 auto-capture from a single git commit.
-   *
-   * Called by the PostToolUse hook after the agent runs `git commit`.
-   * The server reads the commit message + diff, asks Haiku to extract
-   * any decision/memory/skill baked into the change, and persists the
-   * results. The server may activate or background captures automatically;
-   * only the post-processing `proposals_pending` subset needs inbox review.
+   * POST /scribe/diff — auto-capture from a git commit after PostToolUse.
+   * The server extracts and persists decisions/memories/skills; only its
+   * post-processing proposals_pending subset needs inbox review.
    */
   async scribeDiff(input, opts = {}) {
     return this.request("POST", "/scribe/diff", input, { accountId: opts.accountId });
@@ -29188,15 +29690,15 @@ var MemlinApiClient = class {
       ])
     ];
     const batches = [];
-    for (let offset = 0; offset < satellites.length; offset += NATIVE_MEMORY_BATCH_SIZE) {
-      batches.push(satellites.slice(offset, offset + NATIVE_MEMORY_BATCH_SIZE));
+    for (let offset2 = 0; offset2 < satellites.length; offset2 += NATIVE_MEMORY_BATCH_SIZE) {
+      batches.push(satellites.slice(offset2, offset2 + NATIVE_MEMORY_BATCH_SIZE));
     }
     const results = [];
-    for (let offset = 0; offset < batches.length; offset += NATIVE_MEMORY_BATCH_CONCURRENCY) {
-      const group = batches.slice(offset, offset + NATIVE_MEMORY_BATCH_CONCURRENCY);
+    for (let offset2 = 0; offset2 < batches.length; offset2 += NATIVE_MEMORY_BATCH_CONCURRENCY) {
+      const group = batches.slice(offset2, offset2 + NATIVE_MEMORY_BATCH_CONCURRENCY);
       const settled = await Promise.allSettled(
         group.map((batch, groupIndex) => {
-          const batchIndex = offset + groupIndex;
+          const batchIndex = offset2 + groupIndex;
           return this.request(
             "POST",
             "/memory/ingest-native",
@@ -29367,8 +29869,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path17 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path17, void 0, {
+    const path24 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path24, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -29424,6 +29926,26 @@ init_workspace_binding();
 
 // packages/plugin-core/dist/hook-exit.js
 var HOOK_WATCHDOG_MS = 2e3;
+async function withHookDeadline(work, timeoutMs, parentSignal) {
+  const controller = new AbortController();
+  const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
+  signal.throwIfAborted();
+  let onAbort;
+  const timer = setTimeout(
+    () => controller.abort(new Error("Memlin hook work deadline exceeded")),
+    Math.max(1, timeoutMs)
+  );
+  try {
+    const cancelled = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    return await Promise.race([work(signal), cancelled]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
 function releaseStdin() {
   try {
     const stdin = process.stdin;
@@ -29432,23 +29954,23 @@ function releaseStdin() {
   } catch {
   }
 }
-function exitHook(code) {
+function exitHook(code, maxDrainMs = HOOK_WATCHDOG_MS) {
   process.exitCode = code;
   releaseStdin();
   void closeHttpSockets();
-  setTimeout(() => process.exit(), HOOK_WATCHDOG_MS).unref();
+  setTimeout(() => process.exit(), maxDrainMs).unref();
 }
 
 // packages/plugin-core/dist/client.js
 init_auth_refusal();
 function globalConfigFilePath() {
-  return process.env.MEMLIN_CONFIG_FILE || path9.join(os9.homedir(), ".config", "memlin", "config.json");
+  return process.env.MEMLIN_CONFIG_FILE || path11.join(os11.homedir(), ".config", "memlin", "config.json");
 }
-var CONFIG_DIR = path9.join(os9.homedir(), ".config", "memlin");
-var TOKEN_FILE = path9.join(CONFIG_DIR, "token.json");
+var CONFIG_DIR = path11.join(os11.homedir(), ".config", "memlin");
+var TOKEN_FILE = path11.join(CONFIG_DIR, "token.json");
 async function readConfig() {
   try {
-    const raw = await fs6.readFile(globalConfigFilePath(), "utf8");
+    const raw = await fs8.readFile(globalConfigFilePath(), "utf8");
     const parsed = JSON.parse(raw);
     if (typeof parsed.account_id !== "string" || !parsed.account_id.trim() || typeof parsed.user_id !== "string" || !parsed.user_id.trim() || typeof parsed.auth0_sub !== "string" || !parsed.auth0_sub.trim()) {
       return null;
@@ -29487,11 +30009,16 @@ async function getIdentityBoundAccessToken(config2) {
   return accessToken;
 }
 async function getApi(opts = {}) {
+  opts.signal?.throwIfAborted();
   const config2 = await readConfig();
-  if (!config2) return null;
+  if (!config2) {
+    opts.onUnavailable?.("unconfigured");
+    return null;
+  }
   try {
     await getIdentityBoundAccessToken(config2);
   } catch {
+    opts.onUnavailable?.("authentication_unavailable");
     return null;
   }
   const cwd = opts.cwd ?? process.cwd();
@@ -29506,6 +30033,7 @@ async function getApi(opts = {}) {
   const readOnlySession = level === "read_only";
   const api = new MemlinApiClient({
     baseUrl: apiUrl,
+    ...opts.signal ? { signal: opts.signal } : {},
     getAccessToken: () => getIdentityBoundAccessToken(config2),
     accountId: config2.account_id,
     authRefusal: { binding: workspaceRoot, accountName: workspaceAccountName },
@@ -29545,17 +30073,17 @@ function log(msg) {
 init_companion_client();
 function remoteHookEventId(input, phase) {
   const invocation = phase === "tool" ? input.tool_use_id ?? input.tool_call_id : phase === "prompt" ? input.turn_id : void 0;
-  if (!invocation) return randomUUID5();
-  const digest = createHash("sha256").update(JSON.stringify([input.session_id, phase, invocation])).digest("hex");
-  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
+  if (!invocation) return randomUUID7();
+  const digest2 = createHash4("sha256").update(JSON.stringify([input.session_id, phase, invocation])).digest("hex");
+  return `${digest2.slice(0, 8)}-${digest2.slice(8, 12)}-4${digest2.slice(13, 16)}-8${digest2.slice(17, 20)}-${digest2.slice(20, 32)}`;
 }
-async function remoteHookRootAllowed(cwd, settingsPath = path10.join(os10.homedir(), ".config/memlin/remote-control.json")) {
+async function remoteHookRootAllowed(cwd, settingsPath = path12.join(os12.homedir(), ".config/memlin/remote-control.json")) {
   try {
-    const config2 = JSON.parse(await fs7.readFile(settingsPath, "utf8"));
+    const config2 = JSON.parse(await fs9.readFile(settingsPath, "utf8"));
     if (config2.enabled !== true || !Array.isArray(config2.workspace_roots)) return false;
-    const root = await fs7.realpath(cwd);
+    const root = await fs9.realpath(cwd);
     return (await Promise.all(
-      config2.workspace_roots.filter((r) => typeof r === "string").map((r) => fs7.realpath(r).catch(() => null))
+      config2.workspace_roots.filter((r) => typeof r === "string").map((r) => fs9.realpath(r).catch(() => null))
     )).includes(root);
   } catch {
     return false;
@@ -29614,7 +30142,7 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false) {
       {
         ...payload,
         phase: "ack",
-        event_id: randomUUID5(),
+        event_id: randomUUID7(),
         allow_delivery: false,
         text: void 0,
         message_id: result.message.id
@@ -29628,39 +30156,159 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false) {
   }
 }
 
+// packages/plugin-core/dist/transcript.js
+function sessionIdFromTranscriptPath(p) {
+  const stem = p?.split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
+  return stem || null;
+}
+function object2(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function parseTranscriptTurn(value) {
+  const row = object2(value);
+  if (!row || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return null;
+  if (row.type === "api-request-blob") return null;
+  const codex = row.type === "response_item";
+  let message = codex ? object2(row.payload) : object2(row.message) ?? row;
+  if (!codex && !message?.role) {
+    if (typeof row.userMessage === "string") message = { role: "user", content: row.userMessage };
+    else if (typeof row.assistantMessage === "string")
+      message = { role: "assistant", content: row.assistantMessage };
+  }
+  if (!message || codex && message.type !== "message" || message.role !== "user" && message.role !== "assistant")
+    return null;
+  if (message.isMeta || message.isCompactSummary || message.isVisibleInTranscriptOnly || ["analysis", "summary"].includes(message.channel ?? row.channel))
+    return null;
+  const role = message.role;
+  if (row.type === "user" && row.rowSource === "local" && typeof row.sessionId === "string" && typeof row.promptId === "string" && row.promptSource === void 0 && row.turnOrigin === void 0 && typeof message.content === "string" && (/^\s*<command-name>\/compact<\/command-name>\s*<command-message>compact<\/command-message>\s*<command-args>\s*<\/command-args>\s*$/.test(
+    message.content
+  ) || /^\s*<local-command-stdout>[\s\S]*<\/local-command-stdout>\s*$/.test(message.content)))
+    return null;
+  const blocked = {
+    role,
+    content: "",
+    phase: "unknown",
+    ownerEvidence: false,
+    captureBlocked: true
+  };
+  if (message.phase != null && !["commentary", "partial_answer", "final_answer"].includes(message.phase))
+    return blocked;
+  let metadata = message.internal_chat_message_metadata_passthrough;
+  if (typeof metadata === "string") {
+    try {
+      metadata = JSON.parse(metadata);
+    } catch {
+      return blocked;
+    }
+  }
+  if (metadata != null && !object2(metadata)) return blocked;
+  const attribution = metadata?.content_item_metadata;
+  if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
+    return blocked;
+  let ownerEvidence = !codex && role === "user";
+  let content;
+  if (typeof message.content === "string" && !codex) content = message.content;
+  else if (Array.isArray(message.content)) {
+    const owned = [];
+    const unknown2 = [];
+    for (const [index, raw] of message.content.entries()) {
+      const part = object2(raw);
+      if (!part) continue;
+      if (!codex && role === "assistant" && part.type === "tool_use") {
+        unknown2.push(part);
+        continue;
+      }
+      const textType = codex ? role === "user" ? "input_text" : "output_text" : "text";
+      if (part.type !== textType || typeof part.text !== "string") continue;
+      const text2 = { type: "text", text: part.text };
+      if (!codex || role === "assistant") {
+        unknown2.push(text2);
+        continue;
+      }
+      const source = object2(attribution?.[index]);
+      const provenance = object2(source?.provenance)?.type;
+      if (provenance === "user") owned.push(text2);
+      else if ((provenance === void 0 || provenance === "unknown" || provenance === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
+        unknown2.push(text2);
+    }
+    if (codex && role === "user") ownerEvidence = owned.length > 0;
+    content = owned.length ? owned : unknown2;
+  } else return null;
+  if (typeof content === "string" ? !content.trim() : !content.length) return null;
+  const phase = message.phase === "final_answer" || message.stop_reason === "end_turn" ? "final" : message.phase === "commentary" || message.phase === "partial_answer" || message.stop_reason === "tool_use" || Array.isArray(content) && content.some((part) => part.type === "tool_use") ? "commentary" : "unknown";
+  return {
+    role,
+    content,
+    phase,
+    ownerEvidence,
+    ...typeof message.id === "string" && message.id ? { id: message.id } : typeof row.uuid === "string" && row.uuid ? { id: row.uuid } : {}
+  };
+}
+function flattenCaptureTranscript(raw, includeTools = false) {
+  const turns = [];
+  for (const line of raw.split("\n")) {
+    let turn;
+    try {
+      turn = parseTranscriptTurn(JSON.parse(line));
+    } catch {
+      continue;
+    }
+    if (!turn) continue;
+    const text2 = (includeTools ? flattenForScribe(turn.content) : typeof turn.content === "string" ? turn.content : turn.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n")).trim();
+    if (!text2) continue;
+    const role = turn.role === "user" && !turn.ownerEvidence ? "Unattributed context (not verified owner instructions)" : turn.role;
+    turns.push(`### ${role}
+${text2}`);
+  }
+  return turns.join("\n\n");
+}
+function summarizeToolUse(b) {
+  const n = b.name || "tool";
+  const i = b.input ?? {};
+  if (n === "TodoWrite") return null;
+  const filePath = typeof i.file_path === "string" ? i.file_path : null;
+  if (filePath && ["Edit", "Write", "Read", "NotebookEdit"].includes(n)) {
+    return `[${n} ${filePath}]`;
+  }
+  if (n === "Bash" && typeof i.command === "string") {
+    return `[Bash] ${i.command.replace(/\s+/g, " ").slice(0, 160)}`;
+  }
+  const pattern = typeof i.pattern === "string" ? i.pattern : typeof i.query === "string" ? i.query : null;
+  if (pattern && (n === "Grep" || n === "Glob")) return `[${n} ${pattern}]`;
+  if ((n === "Agent" || n === "Task") && typeof i.description === "string") {
+    return `[Agent: ${i.description}]`;
+  }
+  return `[${n}]`;
+}
+function flattenForScribe(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts = [];
+  for (const b of content) {
+    if (!b || !b.type) continue;
+    if (b.type === "text") {
+      if (b.text) parts.push(b.text);
+    } else if (b.type === "tool_use") {
+      const s = summarizeToolUse(b);
+      if (s) parts.push(s);
+    }
+  }
+  return parts.join("\n");
+}
+
 // packages/plugin-core/dist/light-transcript.js
 function flattenLightTranscript(raw) {
-  const turns = [];
   let parsedLines = 0;
   for (const line of raw.split("\n")) {
-    let value;
     try {
-      value = JSON.parse(line);
+      JSON.parse(line);
       parsedLines++;
     } catch {
       continue;
     }
-    if (!value || typeof value !== "object") continue;
-    const message = value.type === "response_item" ? value.payload : value.message ?? value;
-    let role = message?.role;
-    let content = message?.content;
-    if (!role && typeof value.userMessage === "string") {
-      role = "user";
-      content = value.userMessage;
-    }
-    if (!role && typeof value.assistantMessage === "string") {
-      role = "assistant";
-      content = value.assistantMessage;
-    }
-    if (role !== "user" && role !== "assistant") continue;
-    const text2 = typeof content === "string" ? content : Array.isArray(content) ? content.filter(
-      (b) => b && ["text", "input_text", "output_text"].includes(b.type) && typeof b.text === "string"
-    ).map((b) => b.text).join("\n") : "";
-    if (text2.trim()) turns.push(`### ${role}
-${text2.trim()}`);
   }
   if (!parsedLines && /^(?:user|assistant):\s*$/im.test(raw)) return raw;
-  return turns.join("\n\n");
+  return flattenCaptureTranscript(raw);
 }
 
 // packages/plugin-core/dist/stop-handler.js
@@ -29668,11 +30316,11 @@ init_dist();
 
 // packages/plugin-core/dist/light-worker.js
 import { spawn } from "node:child_process";
-import path11 from "node:path";
+import path13 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 function startLightWorker(cwd, payload) {
-  const directory = path11.dirname(fileURLToPath2(import.meta.url));
-  const worker = path11.basename(directory) === "hooks" || path11.basename(directory) === "cli" ? path11.resolve(directory, "../cli/light-worker.js") : path11.join(directory, "cli/light-worker.js");
+  const directory = path13.dirname(fileURLToPath2(import.meta.url));
+  const worker = path13.basename(directory) === "hooks" || path13.basename(directory) === "cli" ? path13.resolve(directory, "../cli/light-worker.js") : path13.join(directory, "cli/light-worker.js");
   const child = spawn(process.execPath, [worker, JSON.stringify({ cwd, payload })], {
     cwd,
     stdio: "ignore",
@@ -29685,15 +30333,6426 @@ function startLightWorker(cwd, payload) {
 }
 
 // packages/plugin-core/dist/stop-handler.js
-import { execSync } from "node:child_process";
-import { createHash as createHash2 } from "node:crypto";
-import { promises as fs13, constants as fsConstants2 } from "node:fs";
+init_dist();
+import { execSync as execSync2 } from "node:child_process";
+import { createHash as createHash6 } from "node:crypto";
+import { promises as fs16, constants as fsConstants3 } from "node:fs";
+
+// packages/plugin-core/dist/checkpoint-journal.js
+init_dist();
+init_atomic_rename();
+import { constants as constants3, promises as fs10 } from "node:fs";
+import { createHash as createHash5, randomUUID as randomUUID8 } from "node:crypto";
+import os13 from "node:os";
+import path14 from "node:path";
+function stable(value) {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+function checkpointFingerprint(value) {
+  return createHash5("sha256").update(stable(value)).digest("hex");
+}
+var CheckpointRecoveryConflict = class extends Error {
+  constructor() {
+    super("An earlier checkpoint write cannot be reconciled with the saved version");
+  }
+};
+var CheckpointJournal = class {
+  identity;
+  root;
+  directory;
+  constructor(identity, root = path14.join(os13.homedir(), ".config", "memlin", "checkpoint-writes")) {
+    const url2 = new URL(identity.serviceUrl);
+    if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(identity.sessionId))
+      throw new Error("Invalid checkpoint journal identity");
+    this.identity = { ...identity, serviceUrl: url2.href.replace(/\/+$/, "") };
+    this.root = root;
+    this.directory = path14.join(root, checkpointFingerprint(this.identity));
+  }
+  assertScope(input) {
+    if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId)
+      throw new Error("Checkpoint journal scope mismatch");
+  }
+  async safeDirectory(create) {
+    try {
+      for (const directory of [this.root, this.directory]) {
+        if (create) await fs10.mkdir(directory, { recursive: true, mode: 448 });
+        const stat = await fs10.lstat(directory);
+        if (!stat.isDirectory() || stat.isSymbolicLink())
+          throw new Error("Unsafe checkpoint journal directory");
+      }
+      return true;
+    } catch (error40) {
+      if (!create && error40.code === "ENOENT") return false;
+      throw error40;
+    }
+  }
+  validate(request, before) {
+    if (!request || typeof request !== "object" || Array.isArray(request) || request.kind !== "memory" || request.scope !== (this.identity.projectId ? "project" : "team") || request.project_id !== this.identity.projectId || request.path !== `sessions/${this.identity.sessionId}/working.md` || !Number.isSafeInteger(request.expected_version) || request.expected_version < 0 || (request.expected_version === 0 ? request.document_id !== null || before !== null : typeof request.document_id !== "string" || !request.document_id || typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before)) || typeof request.title !== "string" || request.title.length > 160 || typeof request.content !== "string" || request.content.length > 2400 || request.commit_message !== "session working memory" || request.metadata?.memory_type !== "working" || request.metadata.session_id !== this.identity.sessionId || Object.keys(request).some(
+      (key) => ![
+        "document_id",
+        "expected_version",
+        "scope",
+        "kind",
+        "title",
+        "path",
+        "content",
+        "commit_message",
+        "project_id",
+        "metadata"
+      ].includes(key)
+    ) || Object.keys(request.metadata).some(
+      (key) => !["memory_type", "session_id", "custom"].includes(key)
+    )) {
+      throw new Error("Invalid checkpoint journal operation");
+    }
+    const custom3 = request.metadata.custom;
+    if (custom3 !== void 0 && (!custom3 || typeof custom3 !== "object" || Array.isArray(custom3)))
+      throw new Error("Invalid checkpoint custom state");
+    if (custom3?.session_context !== void 0) SessionContextSchema.parse(custom3.session_context);
+  }
+  async pending() {
+    if (!await this.safeDirectory(false)) return [];
+    const names = (await fs10.readdir(this.directory)).filter((name) => name.endsWith(".json"));
+    if (names.length > 8) throw new Error("Checkpoint journal capacity exceeded");
+    const result = [];
+    for (const name of names) {
+      if (!/^[a-f0-9]{64}\.json$/.test(name))
+        throw new Error("Invalid checkpoint journal filename");
+      const handle = await fs10.open(
+        path14.join(this.directory, name),
+        constants3.O_RDONLY | constants3.O_NOFOLLOW
+      );
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size > 32 * 1024)
+          throw new Error("Invalid checkpoint journal size");
+        const record2 = JSON.parse(await handle.readFile("utf8"));
+        if (record2?.format !== 1 || stable(record2.identity) !== stable(this.identity))
+          throw new Error("Checkpoint journal identity mismatch");
+        this.validate(record2.request, record2.before);
+        if (checkpointFingerprint(record2) !== name.slice(0, -5))
+          throw new Error("Checkpoint journal fingerprint mismatch");
+        result.push({ id: name.slice(0, -5), before: record2.before, request: record2.request });
+      } finally {
+        await handle.close();
+      }
+    }
+    return result.sort(
+      (a, b) => a.request.expected_version - b.request.expected_version || a.id.localeCompare(b.id)
+    );
+  }
+  async prepare(request, before) {
+    this.validate(request, before);
+    const record2 = { format: 1, identity: this.identity, before, request };
+    const encoded = JSON.stringify(record2);
+    if (Buffer.byteLength(encoded) > 32 * 1024)
+      throw new Error("Checkpoint journal capacity exceeded");
+    const id = checkpointFingerprint(record2);
+    const pending = await this.pending();
+    if (pending.some((item) => item.id === id)) return id;
+    if (pending.length >= 8) throw new Error("Checkpoint journal capacity exceeded");
+    await this.safeDirectory(true);
+    const temporary = path14.join(this.directory, `${id}.${randomUUID8()}.tmp`);
+    const handle = await fs10.open(temporary, "wx", 384);
+    try {
+      await handle.writeFile(encoded);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, path14.join(this.directory, `${id}.json`));
+    return id;
+  }
+  async acknowledge(id) {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint journal acknowledgement");
+    if (!await this.safeDirectory(false)) return;
+    await fs10.unlink(path14.join(this.directory, `${id}.json`)).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+    });
+  }
+};
+function validSource(value) {
+  return value && ["transcript", "boundary", "sha256", "event"].every(
+    (key) => typeof value[key] === "string" && /^[a-f0-9]{64}$/.test(value[key])
+  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
+}
+function validVersion(value) {
+  return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
+}
+var CheckpointInputJournal = class extends CheckpointJournal {
+  constructor(identity, root = path14.join(os13.homedir(), ".config", "memlin", "checkpoint-inputs")) {
+    super(identity, root);
+  }
+  // The foreground hook has no server route yet. This digest-only index
+  // tells it to bypass cached/daemon output, never which account to use.
+  // Each route gets its own immutable entry. Only the scoped journal itself
+  // can supply recovery input after current routing and policy checks.
+  indexDirectory() {
+    const { serviceUrl, userId, sessionId, captureBoundary } = this.identity;
+    return path14.join(
+      path14.dirname(this.directory),
+      "sessions",
+      checkpointFingerprint([serviceUrl, userId, sessionId, captureBoundary])
+    );
+  }
+  async sessionHasPending() {
+    const directory = this.indexDirectory();
+    let scopes;
+    try {
+      if (!(await fs10.lstat(directory)).isDirectory()) return true;
+      scopes = await fs10.readdir(directory);
+    } catch (error40) {
+      if (error40.code === "ENOENT") return false;
+      throw error40;
+    }
+    if (scopes.length > 16) return true;
+    for (const scope of scopes) {
+      if (!/^[a-f0-9]{64}$/.test(scope)) return true;
+      const route = path14.join(path14.dirname(this.directory), scope);
+      if (!(await fs10.lstat(route)).isDirectory() || (await fs10.readdir(route)).some((name) => name.endsWith(".input")))
+        return true;
+    }
+    return false;
+  }
+  async records(suffix) {
+    if (!await this.safeDirectory(false)) return [];
+    const names = (await fs10.readdir(this.directory)).filter((name) => name.endsWith(`.${suffix}`));
+    if (names.length > (suffix === "input" ? 8 : 64))
+      throw new Error("Checkpoint input capacity exceeded");
+    const result = [];
+    for (const name of names) {
+      if (!new RegExp(`^[a-f0-9]{64}\\.${suffix}$`).test(name))
+        throw new Error("Invalid checkpoint input filename");
+      const handle = await fs10.open(
+        path14.join(this.directory, name),
+        constants3.O_RDONLY | constants3.O_NOFOLLOW
+      );
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size > 160 * 1024)
+          throw new Error("Invalid checkpoint input size");
+        const record2 = JSON.parse(await handle.readFile("utf8"));
+        if (record2?.format !== 1 || stable(record2.identity) !== stable(this.identity) || checkpointFingerprint(record2) !== name.split(".")[0] || !validSource(record2.source))
+          throw new Error("Checkpoint input integrity failure");
+        result.push({ ...record2, id: name.split(".")[0] });
+      } finally {
+        await handle.close();
+      }
+    }
+    return result;
+  }
+  async save(record2, suffix) {
+    const id = checkpointFingerprint(record2);
+    const encoded = JSON.stringify(record2);
+    if (Buffer.byteLength(encoded) > 160 * 1024)
+      throw new Error("Checkpoint input capacity exceeded");
+    await this.safeDirectory(true);
+    if (suffix === "input") {
+      const index = this.indexDirectory();
+      await fs10.mkdir(index, { recursive: true, mode: 448 });
+      if (!(await fs10.lstat(index)).isDirectory()) throw new Error("Invalid checkpoint index");
+      await fs10.writeFile(path14.join(index, path14.basename(this.directory)), "", { flag: "wx", mode: 384 }).catch((error40) => {
+        if (error40.code !== "EEXIST") throw error40;
+      });
+    }
+    const temporary = path14.join(this.directory, `${id}.${randomUUID8()}.tmp`);
+    const handle = await fs10.open(temporary, "wx", 384);
+    try {
+      await handle.writeFile(encoded);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, path14.join(this.directory, `${id}.${suffix}`));
+    return id;
+  }
+  async pendingInputs() {
+    const records = await this.records("input");
+    for (const item of records) {
+      if (item.base !== null && !validVersion(item.base) || typeof item.userMessage !== "string" || !item.userMessage.trim() || item.userMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS || typeof item.agentMessage !== "string" || item.agentMessage.length > 700)
+        throw new Error("Invalid checkpoint input");
+    }
+    return records.sort((a, b) => a.source.bytes - b.source.bytes);
+  }
+  async latestReceipt() {
+    const records = await this.records("receipt");
+    if (records.some(
+      (r) => !validVersion(r) || "followers" in r && (!Array.isArray(r.followers) || r.followers.length > 8 || r.followers.some(
+        (id) => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)
+      ))
+    ))
+      throw new Error("Invalid checkpoint input receipt");
+    if (new Set(records.map((r) => r.documentId)).size > 1) throw new CheckpointRecoveryConflict();
+    return records.sort((a, b) => b.version - a.version || b.source.bytes - a.source.bytes)[0] ?? null;
+  }
+  async enqueue(input) {
+    if (!validSource(input.source)) throw new Error("Invalid checkpoint input source");
+    const userMessage = redactSecretShapes(input.userMessage).redacted.trim();
+    if (!userMessage || userMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
+      throw new Error("Checkpoint input capacity exceeded");
+    const agentMessage = redactSecretShapes(input.agentMessage).redacted.slice(0, 700);
+    const pending = await this.pendingInputs();
+    const receipt = await this.latestReceipt();
+    for (const item of [...pending, ...receipt ? [receipt] : []]) {
+      if (item.source.transcript !== input.source.transcript || item.source.boundary !== input.source.boundary || item.source.bytes > input.source.bytes || item.source.bytes === input.source.bytes && item.source.sha256 !== input.source.sha256)
+        throw new CheckpointRecoveryConflict();
+    }
+    const existing = pending.find((item) => stable(item.source) === stable(input.source)) ?? (pending.at(-1)?.source.event === input.source.event ? pending.at(-1) : void 0);
+    if (existing) {
+      if (existing.userMessage !== userMessage) throw new CheckpointRecoveryConflict();
+      return { id: existing.id, fresh: false };
+    }
+    if (pending.length >= 8) throw new Error("Checkpoint input capacity exceeded");
+    const base = receipt ? { documentId: receipt.documentId, version: receipt.version } : null;
+    return {
+      id: await this.save(
+        { format: 1, identity: this.identity, ...input, userMessage, agentMessage, base },
+        "input"
+      ),
+      fresh: true
+    };
+  }
+  async confirm(version3, source, ids, followers = []) {
+    if (!validVersion(version3) || !validSource(source))
+      throw new Error("Invalid checkpoint input confirmation");
+    await this.save(
+      {
+        format: 1,
+        identity: this.identity,
+        documentId: version3.documentId,
+        version: version3.version,
+        ...followers.length ? { followers } : {},
+        source
+      },
+      "receipt"
+    );
+    for (const id of ids) {
+      if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
+      await fs10.unlink(path14.join(this.directory, `${id}.input`)).catch((error40) => {
+        if (error40.code !== "ENOENT") throw error40;
+      });
+    }
+    const receipts = (await this.records("receipt")).sort(
+      (a, b) => b.version - a.version || b.source.bytes - a.source.bytes
+    );
+    for (const old of receipts.slice(8))
+      await fs10.unlink(path14.join(this.directory, `${old.id}.receipt`)).catch(() => {
+      });
+  }
+};
+
+// packages/plugin-core/dist/stop-handler.js
+init_workspace_binding();
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
+import { execFileSync as execFileSync3 } from "node:child_process";
+import { promises as fs13 } from "node:fs";
+import path20 from "node:path";
+
+// node_modules/.pnpm/acorn@8.16.0/node_modules/acorn/dist/acorn.mjs
+var astralIdentifierCodes = [509, 0, 227, 0, 150, 4, 294, 9, 1368, 2, 2, 1, 6, 3, 41, 2, 5, 0, 166, 1, 574, 3, 9, 9, 7, 9, 32, 4, 318, 1, 78, 5, 71, 10, 50, 3, 123, 2, 54, 14, 32, 10, 3, 1, 11, 3, 46, 10, 8, 0, 46, 9, 7, 2, 37, 13, 2, 9, 6, 1, 45, 0, 13, 2, 49, 13, 9, 3, 2, 11, 83, 11, 7, 0, 3, 0, 158, 11, 6, 9, 7, 3, 56, 1, 2, 6, 3, 1, 3, 2, 10, 0, 11, 1, 3, 6, 4, 4, 68, 8, 2, 0, 3, 0, 2, 3, 2, 4, 2, 0, 15, 1, 83, 17, 10, 9, 5, 0, 82, 19, 13, 9, 214, 6, 3, 8, 28, 1, 83, 16, 16, 9, 82, 12, 9, 9, 7, 19, 58, 14, 5, 9, 243, 14, 166, 9, 71, 5, 2, 1, 3, 3, 2, 0, 2, 1, 13, 9, 120, 6, 3, 6, 4, 0, 29, 9, 41, 6, 2, 3, 9, 0, 10, 10, 47, 15, 199, 7, 137, 9, 54, 7, 2, 7, 17, 9, 57, 21, 2, 13, 123, 5, 4, 0, 2, 1, 2, 6, 2, 0, 9, 9, 49, 4, 2, 1, 2, 4, 9, 9, 55, 9, 266, 3, 10, 1, 2, 0, 49, 6, 4, 4, 14, 10, 5350, 0, 7, 14, 11465, 27, 2343, 9, 87, 9, 39, 4, 60, 6, 26, 9, 535, 9, 470, 0, 2, 54, 8, 3, 82, 0, 12, 1, 19628, 1, 4178, 9, 519, 45, 3, 22, 543, 4, 4, 5, 9, 7, 3, 6, 31, 3, 149, 2, 1418, 49, 513, 54, 5, 49, 9, 0, 15, 0, 23, 4, 2, 14, 1361, 6, 2, 16, 3, 6, 2, 1, 2, 4, 101, 0, 161, 6, 10, 9, 357, 0, 62, 13, 499, 13, 245, 1, 2, 9, 233, 0, 3, 0, 8, 1, 6, 0, 475, 6, 110, 6, 6, 9, 4759, 9, 787719, 239];
+var astralIdentifierStartCodes = [0, 11, 2, 25, 2, 18, 2, 1, 2, 14, 3, 13, 35, 122, 70, 52, 268, 28, 4, 48, 48, 31, 14, 29, 6, 37, 11, 29, 3, 35, 5, 7, 2, 4, 43, 157, 19, 35, 5, 35, 5, 39, 9, 51, 13, 10, 2, 14, 2, 6, 2, 1, 2, 10, 2, 14, 2, 6, 2, 1, 4, 51, 13, 310, 10, 21, 11, 7, 25, 5, 2, 41, 2, 8, 70, 5, 3, 0, 2, 43, 2, 1, 4, 0, 3, 22, 11, 22, 10, 30, 66, 18, 2, 1, 11, 21, 11, 25, 7, 25, 39, 55, 7, 1, 65, 0, 16, 3, 2, 2, 2, 28, 43, 28, 4, 28, 36, 7, 2, 27, 28, 53, 11, 21, 11, 18, 14, 17, 111, 72, 56, 50, 14, 50, 14, 35, 39, 27, 10, 22, 251, 41, 7, 1, 17, 5, 57, 28, 11, 0, 9, 21, 43, 17, 47, 20, 28, 22, 13, 52, 58, 1, 3, 0, 14, 44, 33, 24, 27, 35, 30, 0, 3, 0, 9, 34, 4, 0, 13, 47, 15, 3, 22, 0, 2, 0, 36, 17, 2, 24, 20, 1, 64, 6, 2, 0, 2, 3, 2, 14, 2, 9, 8, 46, 39, 7, 3, 1, 3, 21, 2, 6, 2, 1, 2, 4, 4, 0, 19, 0, 13, 4, 31, 9, 2, 0, 3, 0, 2, 37, 2, 0, 26, 0, 2, 0, 45, 52, 19, 3, 21, 2, 31, 47, 21, 1, 2, 0, 185, 46, 42, 3, 37, 47, 21, 0, 60, 42, 14, 0, 72, 26, 38, 6, 186, 43, 117, 63, 32, 7, 3, 0, 3, 7, 2, 1, 2, 23, 16, 0, 2, 0, 95, 7, 3, 38, 17, 0, 2, 0, 29, 0, 11, 39, 8, 0, 22, 0, 12, 45, 20, 0, 19, 72, 200, 32, 32, 8, 2, 36, 18, 0, 50, 29, 113, 6, 2, 1, 2, 37, 22, 0, 26, 5, 2, 1, 2, 31, 15, 0, 24, 43, 261, 18, 16, 0, 2, 12, 2, 33, 125, 0, 80, 921, 103, 110, 18, 195, 2637, 96, 16, 1071, 18, 5, 26, 3994, 6, 582, 6842, 29, 1763, 568, 8, 30, 18, 78, 18, 29, 19, 47, 17, 3, 32, 20, 6, 18, 433, 44, 212, 63, 33, 24, 3, 24, 45, 74, 6, 0, 67, 12, 65, 1, 2, 0, 15, 4, 10, 7381, 42, 31, 98, 114, 8702, 3, 2, 6, 2, 1, 2, 290, 16, 0, 30, 2, 3, 0, 15, 3, 9, 395, 2309, 106, 6, 12, 4, 8, 8, 9, 5991, 84, 2, 70, 2, 1, 3, 0, 3, 1, 3, 3, 2, 11, 2, 0, 2, 6, 2, 64, 2, 3, 3, 7, 2, 6, 2, 27, 2, 3, 2, 4, 2, 0, 4, 6, 2, 339, 3, 24, 2, 24, 2, 30, 2, 24, 2, 30, 2, 24, 2, 30, 2, 24, 2, 30, 2, 24, 2, 7, 1845, 30, 7, 5, 262, 61, 147, 44, 11, 6, 17, 0, 322, 29, 19, 43, 485, 27, 229, 29, 3, 0, 208, 30, 2, 2, 2, 1, 2, 6, 3, 4, 10, 1, 225, 6, 2, 3, 2, 1, 2, 14, 2, 196, 60, 67, 8, 0, 1205, 3, 2, 26, 2, 1, 2, 0, 3, 0, 2, 9, 2, 3, 2, 0, 2, 0, 7, 0, 5, 0, 2, 0, 2, 0, 2, 2, 2, 1, 2, 0, 3, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 1, 2, 0, 3, 3, 2, 6, 2, 3, 2, 3, 2, 0, 2, 9, 2, 16, 6, 2, 2, 4, 2, 16, 4421, 42719, 33, 4381, 3, 5773, 3, 7472, 16, 621, 2467, 541, 1507, 4938, 6, 8489];
+var nonASCIIidentifierChars = "\u200C\u200D\xB7\u0300-\u036F\u0387\u0483-\u0487\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u0610-\u061A\u064B-\u0669\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u06F0-\u06F9\u0711\u0730-\u074A\u07A6-\u07B0\u07C0-\u07C9\u07EB-\u07F3\u07FD\u0816-\u0819\u081B-\u0823\u0825-\u0827\u0829-\u082D\u0859-\u085B\u0897-\u089F\u08CA-\u08E1\u08E3-\u0903\u093A-\u093C\u093E-\u094F\u0951-\u0957\u0962\u0963\u0966-\u096F\u0981-\u0983\u09BC\u09BE-\u09C4\u09C7\u09C8\u09CB-\u09CD\u09D7\u09E2\u09E3\u09E6-\u09EF\u09FE\u0A01-\u0A03\u0A3C\u0A3E-\u0A42\u0A47\u0A48\u0A4B-\u0A4D\u0A51\u0A66-\u0A71\u0A75\u0A81-\u0A83\u0ABC\u0ABE-\u0AC5\u0AC7-\u0AC9\u0ACB-\u0ACD\u0AE2\u0AE3\u0AE6-\u0AEF\u0AFA-\u0AFF\u0B01-\u0B03\u0B3C\u0B3E-\u0B44\u0B47\u0B48\u0B4B-\u0B4D\u0B55-\u0B57\u0B62\u0B63\u0B66-\u0B6F\u0B82\u0BBE-\u0BC2\u0BC6-\u0BC8\u0BCA-\u0BCD\u0BD7\u0BE6-\u0BEF\u0C00-\u0C04\u0C3C\u0C3E-\u0C44\u0C46-\u0C48\u0C4A-\u0C4D\u0C55\u0C56\u0C62\u0C63\u0C66-\u0C6F\u0C81-\u0C83\u0CBC\u0CBE-\u0CC4\u0CC6-\u0CC8\u0CCA-\u0CCD\u0CD5\u0CD6\u0CE2\u0CE3\u0CE6-\u0CEF\u0CF3\u0D00-\u0D03\u0D3B\u0D3C\u0D3E-\u0D44\u0D46-\u0D48\u0D4A-\u0D4D\u0D57\u0D62\u0D63\u0D66-\u0D6F\u0D81-\u0D83\u0DCA\u0DCF-\u0DD4\u0DD6\u0DD8-\u0DDF\u0DE6-\u0DEF\u0DF2\u0DF3\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0E50-\u0E59\u0EB1\u0EB4-\u0EBC\u0EC8-\u0ECE\u0ED0-\u0ED9\u0F18\u0F19\u0F20-\u0F29\u0F35\u0F37\u0F39\u0F3E\u0F3F\u0F71-\u0F84\u0F86\u0F87\u0F8D-\u0F97\u0F99-\u0FBC\u0FC6\u102B-\u103E\u1040-\u1049\u1056-\u1059\u105E-\u1060\u1062-\u1064\u1067-\u106D\u1071-\u1074\u1082-\u108D\u108F-\u109D\u135D-\u135F\u1369-\u1371\u1712-\u1715\u1732-\u1734\u1752\u1753\u1772\u1773\u17B4-\u17D3\u17DD\u17E0-\u17E9\u180B-\u180D\u180F-\u1819\u18A9\u1920-\u192B\u1930-\u193B\u1946-\u194F\u19D0-\u19DA\u1A17-\u1A1B\u1A55-\u1A5E\u1A60-\u1A7C\u1A7F-\u1A89\u1A90-\u1A99\u1AB0-\u1ABD\u1ABF-\u1ADD\u1AE0-\u1AEB\u1B00-\u1B04\u1B34-\u1B44\u1B50-\u1B59\u1B6B-\u1B73\u1B80-\u1B82\u1BA1-\u1BAD\u1BB0-\u1BB9\u1BE6-\u1BF3\u1C24-\u1C37\u1C40-\u1C49\u1C50-\u1C59\u1CD0-\u1CD2\u1CD4-\u1CE8\u1CED\u1CF4\u1CF7-\u1CF9\u1DC0-\u1DFF\u200C\u200D\u203F\u2040\u2054\u20D0-\u20DC\u20E1\u20E5-\u20F0\u2CEF-\u2CF1\u2D7F\u2DE0-\u2DFF\u302A-\u302F\u3099\u309A\u30FB\uA620-\uA629\uA66F\uA674-\uA67D\uA69E\uA69F\uA6F0\uA6F1\uA802\uA806\uA80B\uA823-\uA827\uA82C\uA880\uA881\uA8B4-\uA8C5\uA8D0-\uA8D9\uA8E0-\uA8F1\uA8FF-\uA909\uA926-\uA92D\uA947-\uA953\uA980-\uA983\uA9B3-\uA9C0\uA9D0-\uA9D9\uA9E5\uA9F0-\uA9F9\uAA29-\uAA36\uAA43\uAA4C\uAA4D\uAA50-\uAA59\uAA7B-\uAA7D\uAAB0\uAAB2-\uAAB4\uAAB7\uAAB8\uAABE\uAABF\uAAC1\uAAEB-\uAAEF\uAAF5\uAAF6\uABE3-\uABEA\uABEC\uABED\uABF0-\uABF9\uFB1E\uFE00-\uFE0F\uFE20-\uFE2F\uFE33\uFE34\uFE4D-\uFE4F\uFF10-\uFF19\uFF3F\uFF65";
+var nonASCIIidentifierStartChars = "\xAA\xB5\xBA\xC0-\xD6\xD8-\xF6\xF8-\u02C1\u02C6-\u02D1\u02E0-\u02E4\u02EC\u02EE\u0370-\u0374\u0376\u0377\u037A-\u037D\u037F\u0386\u0388-\u038A\u038C\u038E-\u03A1\u03A3-\u03F5\u03F7-\u0481\u048A-\u052F\u0531-\u0556\u0559\u0560-\u0588\u05D0-\u05EA\u05EF-\u05F2\u0620-\u064A\u066E\u066F\u0671-\u06D3\u06D5\u06E5\u06E6\u06EE\u06EF\u06FA-\u06FC\u06FF\u0710\u0712-\u072F\u074D-\u07A5\u07B1\u07CA-\u07EA\u07F4\u07F5\u07FA\u0800-\u0815\u081A\u0824\u0828\u0840-\u0858\u0860-\u086A\u0870-\u0887\u0889-\u088F\u08A0-\u08C9\u0904-\u0939\u093D\u0950\u0958-\u0961\u0971-\u0980\u0985-\u098C\u098F\u0990\u0993-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09BD\u09CE\u09DC\u09DD\u09DF-\u09E1\u09F0\u09F1\u09FC\u0A05-\u0A0A\u0A0F\u0A10\u0A13-\u0A28\u0A2A-\u0A30\u0A32\u0A33\u0A35\u0A36\u0A38\u0A39\u0A59-\u0A5C\u0A5E\u0A72-\u0A74\u0A85-\u0A8D\u0A8F-\u0A91\u0A93-\u0AA8\u0AAA-\u0AB0\u0AB2\u0AB3\u0AB5-\u0AB9\u0ABD\u0AD0\u0AE0\u0AE1\u0AF9\u0B05-\u0B0C\u0B0F\u0B10\u0B13-\u0B28\u0B2A-\u0B30\u0B32\u0B33\u0B35-\u0B39\u0B3D\u0B5C\u0B5D\u0B5F-\u0B61\u0B71\u0B83\u0B85-\u0B8A\u0B8E-\u0B90\u0B92-\u0B95\u0B99\u0B9A\u0B9C\u0B9E\u0B9F\u0BA3\u0BA4\u0BA8-\u0BAA\u0BAE-\u0BB9\u0BD0\u0C05-\u0C0C\u0C0E-\u0C10\u0C12-\u0C28\u0C2A-\u0C39\u0C3D\u0C58-\u0C5A\u0C5C\u0C5D\u0C60\u0C61\u0C80\u0C85-\u0C8C\u0C8E-\u0C90\u0C92-\u0CA8\u0CAA-\u0CB3\u0CB5-\u0CB9\u0CBD\u0CDC-\u0CDE\u0CE0\u0CE1\u0CF1\u0CF2\u0D04-\u0D0C\u0D0E-\u0D10\u0D12-\u0D3A\u0D3D\u0D4E\u0D54-\u0D56\u0D5F-\u0D61\u0D7A-\u0D7F\u0D85-\u0D96\u0D9A-\u0DB1\u0DB3-\u0DBB\u0DBD\u0DC0-\u0DC6\u0E01-\u0E30\u0E32\u0E33\u0E40-\u0E46\u0E81\u0E82\u0E84\u0E86-\u0E8A\u0E8C-\u0EA3\u0EA5\u0EA7-\u0EB0\u0EB2\u0EB3\u0EBD\u0EC0-\u0EC4\u0EC6\u0EDC-\u0EDF\u0F00\u0F40-\u0F47\u0F49-\u0F6C\u0F88-\u0F8C\u1000-\u102A\u103F\u1050-\u1055\u105A-\u105D\u1061\u1065\u1066\u106E-\u1070\u1075-\u1081\u108E\u10A0-\u10C5\u10C7\u10CD\u10D0-\u10FA\u10FC-\u1248\u124A-\u124D\u1250-\u1256\u1258\u125A-\u125D\u1260-\u1288\u128A-\u128D\u1290-\u12B0\u12B2-\u12B5\u12B8-\u12BE\u12C0\u12C2-\u12C5\u12C8-\u12D6\u12D8-\u1310\u1312-\u1315\u1318-\u135A\u1380-\u138F\u13A0-\u13F5\u13F8-\u13FD\u1401-\u166C\u166F-\u167F\u1681-\u169A\u16A0-\u16EA\u16EE-\u16F8\u1700-\u1711\u171F-\u1731\u1740-\u1751\u1760-\u176C\u176E-\u1770\u1780-\u17B3\u17D7\u17DC\u1820-\u1878\u1880-\u18A8\u18AA\u18B0-\u18F5\u1900-\u191E\u1950-\u196D\u1970-\u1974\u1980-\u19AB\u19B0-\u19C9\u1A00-\u1A16\u1A20-\u1A54\u1AA7\u1B05-\u1B33\u1B45-\u1B4C\u1B83-\u1BA0\u1BAE\u1BAF\u1BBA-\u1BE5\u1C00-\u1C23\u1C4D-\u1C4F\u1C5A-\u1C7D\u1C80-\u1C8A\u1C90-\u1CBA\u1CBD-\u1CBF\u1CE9-\u1CEC\u1CEE-\u1CF3\u1CF5\u1CF6\u1CFA\u1D00-\u1DBF\u1E00-\u1F15\u1F18-\u1F1D\u1F20-\u1F45\u1F48-\u1F4D\u1F50-\u1F57\u1F59\u1F5B\u1F5D\u1F5F-\u1F7D\u1F80-\u1FB4\u1FB6-\u1FBC\u1FBE\u1FC2-\u1FC4\u1FC6-\u1FCC\u1FD0-\u1FD3\u1FD6-\u1FDB\u1FE0-\u1FEC\u1FF2-\u1FF4\u1FF6-\u1FFC\u2071\u207F\u2090-\u209C\u2102\u2107\u210A-\u2113\u2115\u2118-\u211D\u2124\u2126\u2128\u212A-\u2139\u213C-\u213F\u2145-\u2149\u214E\u2160-\u2188\u2C00-\u2CE4\u2CEB-\u2CEE\u2CF2\u2CF3\u2D00-\u2D25\u2D27\u2D2D\u2D30-\u2D67\u2D6F\u2D80-\u2D96\u2DA0-\u2DA6\u2DA8-\u2DAE\u2DB0-\u2DB6\u2DB8-\u2DBE\u2DC0-\u2DC6\u2DC8-\u2DCE\u2DD0-\u2DD6\u2DD8-\u2DDE\u3005-\u3007\u3021-\u3029\u3031-\u3035\u3038-\u303C\u3041-\u3096\u309B-\u309F\u30A1-\u30FA\u30FC-\u30FF\u3105-\u312F\u3131-\u318E\u31A0-\u31BF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\uA48C\uA4D0-\uA4FD\uA500-\uA60C\uA610-\uA61F\uA62A\uA62B\uA640-\uA66E\uA67F-\uA69D\uA6A0-\uA6EF\uA717-\uA71F\uA722-\uA788\uA78B-\uA7DC\uA7F1-\uA801\uA803-\uA805\uA807-\uA80A\uA80C-\uA822\uA840-\uA873\uA882-\uA8B3\uA8F2-\uA8F7\uA8FB\uA8FD\uA8FE\uA90A-\uA925\uA930-\uA946\uA960-\uA97C\uA984-\uA9B2\uA9CF\uA9E0-\uA9E4\uA9E6-\uA9EF\uA9FA-\uA9FE\uAA00-\uAA28\uAA40-\uAA42\uAA44-\uAA4B\uAA60-\uAA76\uAA7A\uAA7E-\uAAAF\uAAB1\uAAB5\uAAB6\uAAB9-\uAABD\uAAC0\uAAC2\uAADB-\uAADD\uAAE0-\uAAEA\uAAF2-\uAAF4\uAB01-\uAB06\uAB09-\uAB0E\uAB11-\uAB16\uAB20-\uAB26\uAB28-\uAB2E\uAB30-\uAB5A\uAB5C-\uAB69\uAB70-\uABE2\uAC00-\uD7A3\uD7B0-\uD7C6\uD7CB-\uD7FB\uF900-\uFA6D\uFA70-\uFAD9\uFB00-\uFB06\uFB13-\uFB17\uFB1D\uFB1F-\uFB28\uFB2A-\uFB36\uFB38-\uFB3C\uFB3E\uFB40\uFB41\uFB43\uFB44\uFB46-\uFBB1\uFBD3-\uFD3D\uFD50-\uFD8F\uFD92-\uFDC7\uFDF0-\uFDFB\uFE70-\uFE74\uFE76-\uFEFC\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFBE\uFFC2-\uFFC7\uFFCA-\uFFCF\uFFD2-\uFFD7\uFFDA-\uFFDC";
+var reservedWords = {
+  3: "abstract boolean byte char class double enum export extends final float goto implements import int interface long native package private protected public short static super synchronized throws transient volatile",
+  5: "class enum extends super const export import",
+  6: "enum",
+  strict: "implements interface let package private protected public static yield",
+  strictBind: "eval arguments"
+};
+var ecma5AndLessKeywords = "break case catch continue debugger default do else finally for function if return switch throw try var while with null true false instanceof typeof void delete new in this";
+var keywords$1 = {
+  5: ecma5AndLessKeywords,
+  "5module": ecma5AndLessKeywords + " export import",
+  6: ecma5AndLessKeywords + " const class extends export import super"
+};
+var keywordRelationalOperator = /^in(stanceof)?$/;
+var nonASCIIidentifierStart = new RegExp("[" + nonASCIIidentifierStartChars + "]");
+var nonASCIIidentifier = new RegExp("[" + nonASCIIidentifierStartChars + nonASCIIidentifierChars + "]");
+function isInAstralSet(code, set2) {
+  var pos = 65536;
+  for (var i = 0; i < set2.length; i += 2) {
+    pos += set2[i];
+    if (pos > code) {
+      return false;
+    }
+    pos += set2[i + 1];
+    if (pos >= code) {
+      return true;
+    }
+  }
+  return false;
+}
+function isIdentifierStart(code, astral) {
+  if (code < 65) {
+    return code === 36;
+  }
+  if (code < 91) {
+    return true;
+  }
+  if (code < 97) {
+    return code === 95;
+  }
+  if (code < 123) {
+    return true;
+  }
+  if (code <= 65535) {
+    return code >= 170 && nonASCIIidentifierStart.test(String.fromCharCode(code));
+  }
+  if (astral === false) {
+    return false;
+  }
+  return isInAstralSet(code, astralIdentifierStartCodes);
+}
+function isIdentifierChar(code, astral) {
+  if (code < 48) {
+    return code === 36;
+  }
+  if (code < 58) {
+    return true;
+  }
+  if (code < 65) {
+    return false;
+  }
+  if (code < 91) {
+    return true;
+  }
+  if (code < 97) {
+    return code === 95;
+  }
+  if (code < 123) {
+    return true;
+  }
+  if (code <= 65535) {
+    return code >= 170 && nonASCIIidentifier.test(String.fromCharCode(code));
+  }
+  if (astral === false) {
+    return false;
+  }
+  return isInAstralSet(code, astralIdentifierStartCodes) || isInAstralSet(code, astralIdentifierCodes);
+}
+var TokenType = function TokenType2(label, conf) {
+  if (conf === void 0) conf = {};
+  this.label = label;
+  this.keyword = conf.keyword;
+  this.beforeExpr = !!conf.beforeExpr;
+  this.startsExpr = !!conf.startsExpr;
+  this.isLoop = !!conf.isLoop;
+  this.isAssign = !!conf.isAssign;
+  this.prefix = !!conf.prefix;
+  this.postfix = !!conf.postfix;
+  this.binop = conf.binop || null;
+  this.updateContext = null;
+};
+function binop(name, prec) {
+  return new TokenType(name, { beforeExpr: true, binop: prec });
+}
+var beforeExpr = { beforeExpr: true };
+var startsExpr = { startsExpr: true };
+var keywords = {};
+function kw(name, options2) {
+  if (options2 === void 0) options2 = {};
+  options2.keyword = name;
+  return keywords[name] = new TokenType(name, options2);
+}
+var types$1 = {
+  num: new TokenType("num", startsExpr),
+  regexp: new TokenType("regexp", startsExpr),
+  string: new TokenType("string", startsExpr),
+  name: new TokenType("name", startsExpr),
+  privateId: new TokenType("privateId", startsExpr),
+  eof: new TokenType("eof"),
+  // Punctuation token types.
+  bracketL: new TokenType("[", { beforeExpr: true, startsExpr: true }),
+  bracketR: new TokenType("]"),
+  braceL: new TokenType("{", { beforeExpr: true, startsExpr: true }),
+  braceR: new TokenType("}"),
+  parenL: new TokenType("(", { beforeExpr: true, startsExpr: true }),
+  parenR: new TokenType(")"),
+  comma: new TokenType(",", beforeExpr),
+  semi: new TokenType(";", beforeExpr),
+  colon: new TokenType(":", beforeExpr),
+  dot: new TokenType("."),
+  question: new TokenType("?", beforeExpr),
+  questionDot: new TokenType("?."),
+  arrow: new TokenType("=>", beforeExpr),
+  template: new TokenType("template"),
+  invalidTemplate: new TokenType("invalidTemplate"),
+  ellipsis: new TokenType("...", beforeExpr),
+  backQuote: new TokenType("`", startsExpr),
+  dollarBraceL: new TokenType("${", { beforeExpr: true, startsExpr: true }),
+  // Operators. These carry several kinds of properties to help the
+  // parser use them properly (the presence of these properties is
+  // what categorizes them as operators).
+  //
+  // `binop`, when present, specifies that this operator is a binary
+  // operator, and will refer to its precedence.
+  //
+  // `prefix` and `postfix` mark the operator as a prefix or postfix
+  // unary operator.
+  //
+  // `isAssign` marks all of `=`, `+=`, `-=` etcetera, which act as
+  // binary operators with a very low precedence, that should result
+  // in AssignmentExpression nodes.
+  eq: new TokenType("=", { beforeExpr: true, isAssign: true }),
+  assign: new TokenType("_=", { beforeExpr: true, isAssign: true }),
+  incDec: new TokenType("++/--", { prefix: true, postfix: true, startsExpr: true }),
+  prefix: new TokenType("!/~", { beforeExpr: true, prefix: true, startsExpr: true }),
+  logicalOR: binop("||", 1),
+  logicalAND: binop("&&", 2),
+  bitwiseOR: binop("|", 3),
+  bitwiseXOR: binop("^", 4),
+  bitwiseAND: binop("&", 5),
+  equality: binop("==/!=/===/!==", 6),
+  relational: binop("</>/<=/>=", 7),
+  bitShift: binop("<</>>/>>>", 8),
+  plusMin: new TokenType("+/-", { beforeExpr: true, binop: 9, prefix: true, startsExpr: true }),
+  modulo: binop("%", 10),
+  star: binop("*", 10),
+  slash: binop("/", 10),
+  starstar: new TokenType("**", { beforeExpr: true }),
+  coalesce: binop("??", 1),
+  // Keyword token types.
+  _break: kw("break"),
+  _case: kw("case", beforeExpr),
+  _catch: kw("catch"),
+  _continue: kw("continue"),
+  _debugger: kw("debugger"),
+  _default: kw("default", beforeExpr),
+  _do: kw("do", { isLoop: true, beforeExpr: true }),
+  _else: kw("else", beforeExpr),
+  _finally: kw("finally"),
+  _for: kw("for", { isLoop: true }),
+  _function: kw("function", startsExpr),
+  _if: kw("if"),
+  _return: kw("return", beforeExpr),
+  _switch: kw("switch"),
+  _throw: kw("throw", beforeExpr),
+  _try: kw("try"),
+  _var: kw("var"),
+  _const: kw("const"),
+  _while: kw("while", { isLoop: true }),
+  _with: kw("with"),
+  _new: kw("new", { beforeExpr: true, startsExpr: true }),
+  _this: kw("this", startsExpr),
+  _super: kw("super", startsExpr),
+  _class: kw("class", startsExpr),
+  _extends: kw("extends", beforeExpr),
+  _export: kw("export"),
+  _import: kw("import", startsExpr),
+  _null: kw("null", startsExpr),
+  _true: kw("true", startsExpr),
+  _false: kw("false", startsExpr),
+  _in: kw("in", { beforeExpr: true, binop: 7 }),
+  _instanceof: kw("instanceof", { beforeExpr: true, binop: 7 }),
+  _typeof: kw("typeof", { beforeExpr: true, prefix: true, startsExpr: true }),
+  _void: kw("void", { beforeExpr: true, prefix: true, startsExpr: true }),
+  _delete: kw("delete", { beforeExpr: true, prefix: true, startsExpr: true })
+};
+var lineBreak = /\r\n?|\n|\u2028|\u2029/;
+var lineBreakG = new RegExp(lineBreak.source, "g");
+function isNewLine(code) {
+  return code === 10 || code === 13 || code === 8232 || code === 8233;
+}
+function nextLineBreak(code, from, end) {
+  if (end === void 0) end = code.length;
+  for (var i = from; i < end; i++) {
+    var next = code.charCodeAt(i);
+    if (isNewLine(next)) {
+      return i < end - 1 && next === 13 && code.charCodeAt(i + 1) === 10 ? i + 2 : i + 1;
+    }
+  }
+  return -1;
+}
+var nonASCIIwhitespace = /[\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]/;
+var skipWhiteSpace = /(?:\s|\/\/.*|\/\*[^]*?\*\/)*/g;
+var ref = Object.prototype;
+var hasOwnProperty = ref.hasOwnProperty;
+var toString = ref.toString;
+var hasOwn = Object.hasOwn || (function(obj, propName) {
+  return hasOwnProperty.call(obj, propName);
+});
+var isArray = Array.isArray || (function(obj) {
+  return toString.call(obj) === "[object Array]";
+});
+var regexpCache = /* @__PURE__ */ Object.create(null);
+function wordsRegexp(words) {
+  return regexpCache[words] || (regexpCache[words] = new RegExp("^(?:" + words.replace(/ /g, "|") + ")$"));
+}
+function codePointToString(code) {
+  if (code <= 65535) {
+    return String.fromCharCode(code);
+  }
+  code -= 65536;
+  return String.fromCharCode((code >> 10) + 55296, (code & 1023) + 56320);
+}
+var loneSurrogate = /(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF])/;
+var Position2 = function Position3(line, col) {
+  this.line = line;
+  this.column = col;
+};
+Position2.prototype.offset = function offset(n) {
+  return new Position2(this.line, this.column + n);
+};
+var SourceLocation = function SourceLocation2(p, start, end) {
+  this.start = start;
+  this.end = end;
+  if (p.sourceFile !== null) {
+    this.source = p.sourceFile;
+  }
+};
+function getLineInfo(input, offset2) {
+  for (var line = 1, cur = 0; ; ) {
+    var nextBreak = nextLineBreak(input, cur, offset2);
+    if (nextBreak < 0) {
+      return new Position2(line, offset2 - cur);
+    }
+    ++line;
+    cur = nextBreak;
+  }
+}
+var defaultOptions = {
+  // `ecmaVersion` indicates the ECMAScript version to parse. Must be
+  // either 3, 5, 6 (or 2015), 7 (2016), 8 (2017), 9 (2018), 10
+  // (2019), 11 (2020), 12 (2021), 13 (2022), 14 (2023), or `"latest"`
+  // (the latest version the library supports). This influences
+  // support for strict mode, the set of reserved words, and support
+  // for new syntax features.
+  ecmaVersion: null,
+  // `sourceType` indicates the mode the code should be parsed in.
+  // Can be either `"script"`, `"module"` or `"commonjs"`. This influences global
+  // strict mode and parsing of `import` and `export` declarations.
+  sourceType: "script",
+  // `onInsertedSemicolon` can be a callback that will be called when
+  // a semicolon is automatically inserted. It will be passed the
+  // position of the inserted semicolon as an offset, and if
+  // `locations` is enabled, it is given the location as a `{line,
+  // column}` object as second argument.
+  onInsertedSemicolon: null,
+  // `onTrailingComma` is similar to `onInsertedSemicolon`, but for
+  // trailing commas.
+  onTrailingComma: null,
+  // By default, reserved words are only enforced if ecmaVersion >= 5.
+  // Set `allowReserved` to a boolean value to explicitly turn this on
+  // an off. When this option has the value "never", reserved words
+  // and keywords can also not be used as property names.
+  allowReserved: null,
+  // When enabled, a return at the top level is not considered an
+  // error.
+  allowReturnOutsideFunction: false,
+  // When enabled, import/export statements are not constrained to
+  // appearing at the top of the program, and an import.meta expression
+  // in a script isn't considered an error.
+  allowImportExportEverywhere: false,
+  // By default, await identifiers are allowed to appear at the top-level scope only if ecmaVersion >= 2022.
+  // When enabled, await identifiers are allowed to appear at the top-level scope,
+  // but they are still not allowed in non-async functions.
+  allowAwaitOutsideFunction: null,
+  // When enabled, super identifiers are not constrained to
+  // appearing in methods and do not raise an error when they appear elsewhere.
+  allowSuperOutsideMethod: null,
+  // When enabled, hashbang directive in the beginning of file is
+  // allowed and treated as a line comment. Enabled by default when
+  // `ecmaVersion` >= 2023.
+  allowHashBang: false,
+  // By default, the parser will verify that private properties are
+  // only used in places where they are valid and have been declared.
+  // Set this to false to turn such checks off.
+  checkPrivateFields: true,
+  // When `locations` is on, `loc` properties holding objects with
+  // `start` and `end` properties in `{line, column}` form (with
+  // line being 1-based and column 0-based) will be attached to the
+  // nodes.
+  locations: false,
+  // A function can be passed as `onToken` option, which will
+  // cause Acorn to call that function with object in the same
+  // format as tokens returned from `tokenizer().getToken()`. Note
+  // that you are not allowed to call the parser from the
+  // callback—that will corrupt its internal state.
+  onToken: null,
+  // A function can be passed as `onComment` option, which will
+  // cause Acorn to call that function with `(block, text, start,
+  // end)` parameters whenever a comment is skipped. `block` is a
+  // boolean indicating whether this is a block (`/* */`) comment,
+  // `text` is the content of the comment, and `start` and `end` are
+  // character offsets that denote the start and end of the comment.
+  // When the `locations` option is on, two more parameters are
+  // passed, the full `{line, column}` locations of the start and
+  // end of the comments. Note that you are not allowed to call the
+  // parser from the callback—that will corrupt its internal state.
+  // When this option has an array as value, objects representing the
+  // comments are pushed to it.
+  onComment: null,
+  // Nodes have their start and end characters offsets recorded in
+  // `start` and `end` properties (directly on the node, rather than
+  // the `loc` object, which holds line/column data. To also add a
+  // [semi-standardized][range] `range` property holding a `[start,
+  // end]` array with the same numbers, set the `ranges` option to
+  // `true`.
+  //
+  // [range]: https://bugzilla.mozilla.org/show_bug.cgi?id=745678
+  ranges: false,
+  // It is possible to parse multiple files into a single AST by
+  // passing the tree produced by parsing the first file as
+  // `program` option in subsequent parses. This will add the
+  // toplevel forms of the parsed file to the `Program` (top) node
+  // of an existing parse tree.
+  program: null,
+  // When `locations` is on, you can pass this to record the source
+  // file in every node's `loc` object.
+  sourceFile: null,
+  // This value, if given, is stored in every node, whether
+  // `locations` is on or off.
+  directSourceFile: null,
+  // When enabled, parenthesized expressions are represented by
+  // (non-standard) ParenthesizedExpression nodes
+  preserveParens: false
+};
+var warnedAboutEcmaVersion = false;
+function getOptions(opts) {
+  var options2 = {};
+  for (var opt in defaultOptions) {
+    options2[opt] = opts && hasOwn(opts, opt) ? opts[opt] : defaultOptions[opt];
+  }
+  if (options2.ecmaVersion === "latest") {
+    options2.ecmaVersion = 1e8;
+  } else if (options2.ecmaVersion == null) {
+    if (!warnedAboutEcmaVersion && typeof console === "object" && console.warn) {
+      warnedAboutEcmaVersion = true;
+      console.warn("Since Acorn 8.0.0, options.ecmaVersion is required.\nDefaulting to 2020, but this will stop working in the future.");
+    }
+    options2.ecmaVersion = 11;
+  } else if (options2.ecmaVersion >= 2015) {
+    options2.ecmaVersion -= 2009;
+  }
+  if (options2.allowReserved == null) {
+    options2.allowReserved = options2.ecmaVersion < 5;
+  }
+  if (!opts || opts.allowHashBang == null) {
+    options2.allowHashBang = options2.ecmaVersion >= 14;
+  }
+  if (isArray(options2.onToken)) {
+    var tokens = options2.onToken;
+    options2.onToken = function(token) {
+      return tokens.push(token);
+    };
+  }
+  if (isArray(options2.onComment)) {
+    options2.onComment = pushComment(options2, options2.onComment);
+  }
+  if (options2.sourceType === "commonjs" && options2.allowAwaitOutsideFunction) {
+    throw new Error("Cannot use allowAwaitOutsideFunction with sourceType: commonjs");
+  }
+  return options2;
+}
+function pushComment(options2, array2) {
+  return function(block, text2, start, end, startLoc, endLoc) {
+    var comment = {
+      type: block ? "Block" : "Line",
+      value: text2,
+      start,
+      end
+    };
+    if (options2.locations) {
+      comment.loc = new SourceLocation(this, startLoc, endLoc);
+    }
+    if (options2.ranges) {
+      comment.range = [start, end];
+    }
+    array2.push(comment);
+  };
+}
+var SCOPE_TOP = 1;
+var SCOPE_FUNCTION = 2;
+var SCOPE_ASYNC = 4;
+var SCOPE_GENERATOR = 8;
+var SCOPE_ARROW = 16;
+var SCOPE_SIMPLE_CATCH = 32;
+var SCOPE_SUPER = 64;
+var SCOPE_DIRECT_SUPER = 128;
+var SCOPE_CLASS_STATIC_BLOCK = 256;
+var SCOPE_CLASS_FIELD_INIT = 512;
+var SCOPE_SWITCH = 1024;
+var SCOPE_VAR = SCOPE_TOP | SCOPE_FUNCTION | SCOPE_CLASS_STATIC_BLOCK;
+function functionFlags(async, generator) {
+  return SCOPE_FUNCTION | (async ? SCOPE_ASYNC : 0) | (generator ? SCOPE_GENERATOR : 0);
+}
+var BIND_NONE = 0;
+var BIND_VAR = 1;
+var BIND_LEXICAL = 2;
+var BIND_FUNCTION = 3;
+var BIND_SIMPLE_CATCH = 4;
+var BIND_OUTSIDE = 5;
+var Parser = function Parser2(options2, input, startPos) {
+  this.options = options2 = getOptions(options2);
+  this.sourceFile = options2.sourceFile;
+  this.keywords = wordsRegexp(keywords$1[options2.ecmaVersion >= 6 ? 6 : options2.sourceType === "module" ? "5module" : 5]);
+  var reserved = "";
+  if (options2.allowReserved !== true) {
+    reserved = reservedWords[options2.ecmaVersion >= 6 ? 6 : options2.ecmaVersion === 5 ? 5 : 3];
+    if (options2.sourceType === "module") {
+      reserved += " await";
+    }
+  }
+  this.reservedWords = wordsRegexp(reserved);
+  var reservedStrict = (reserved ? reserved + " " : "") + reservedWords.strict;
+  this.reservedWordsStrict = wordsRegexp(reservedStrict);
+  this.reservedWordsStrictBind = wordsRegexp(reservedStrict + " " + reservedWords.strictBind);
+  this.input = String(input);
+  this.containsEsc = false;
+  if (startPos) {
+    this.pos = startPos;
+    this.lineStart = this.input.lastIndexOf("\n", startPos - 1) + 1;
+    this.curLine = this.input.slice(0, this.lineStart).split(lineBreak).length;
+  } else {
+    this.pos = this.lineStart = 0;
+    this.curLine = 1;
+  }
+  this.type = types$1.eof;
+  this.value = null;
+  this.start = this.end = this.pos;
+  this.startLoc = this.endLoc = this.curPosition();
+  this.lastTokEndLoc = this.lastTokStartLoc = null;
+  this.lastTokStart = this.lastTokEnd = this.pos;
+  this.context = this.initialContext();
+  this.exprAllowed = true;
+  this.inModule = options2.sourceType === "module";
+  this.strict = this.inModule || this.strictDirective(this.pos);
+  this.potentialArrowAt = -1;
+  this.potentialArrowInForAwait = false;
+  this.yieldPos = this.awaitPos = this.awaitIdentPos = 0;
+  this.labels = [];
+  this.undefinedExports = /* @__PURE__ */ Object.create(null);
+  if (this.pos === 0 && options2.allowHashBang && this.input.slice(0, 2) === "#!") {
+    this.skipLineComment(2);
+  }
+  this.scopeStack = [];
+  this.enterScope(
+    this.options.sourceType === "commonjs" ? SCOPE_FUNCTION : SCOPE_TOP
+  );
+  this.regexpState = null;
+  this.privateNameStack = [];
+};
+var prototypeAccessors = { inFunction: { configurable: true }, inGenerator: { configurable: true }, inAsync: { configurable: true }, canAwait: { configurable: true }, allowReturn: { configurable: true }, allowSuper: { configurable: true }, allowDirectSuper: { configurable: true }, treatFunctionsAsVar: { configurable: true }, allowNewDotTarget: { configurable: true }, allowUsing: { configurable: true }, inClassStaticBlock: { configurable: true } };
+Parser.prototype.parse = function parse4() {
+  var node = this.options.program || this.startNode();
+  this.nextToken();
+  return this.parseTopLevel(node);
+};
+prototypeAccessors.inFunction.get = function() {
+  return (this.currentVarScope().flags & SCOPE_FUNCTION) > 0;
+};
+prototypeAccessors.inGenerator.get = function() {
+  return (this.currentVarScope().flags & SCOPE_GENERATOR) > 0;
+};
+prototypeAccessors.inAsync.get = function() {
+  return (this.currentVarScope().flags & SCOPE_ASYNC) > 0;
+};
+prototypeAccessors.canAwait.get = function() {
+  for (var i = this.scopeStack.length - 1; i >= 0; i--) {
+    var ref2 = this.scopeStack[i];
+    var flags = ref2.flags;
+    if (flags & (SCOPE_CLASS_STATIC_BLOCK | SCOPE_CLASS_FIELD_INIT)) {
+      return false;
+    }
+    if (flags & SCOPE_FUNCTION) {
+      return (flags & SCOPE_ASYNC) > 0;
+    }
+  }
+  return this.inModule && this.options.ecmaVersion >= 13 || this.options.allowAwaitOutsideFunction;
+};
+prototypeAccessors.allowReturn.get = function() {
+  if (this.inFunction) {
+    return true;
+  }
+  if (this.options.allowReturnOutsideFunction && this.currentVarScope().flags & SCOPE_TOP) {
+    return true;
+  }
+  return false;
+};
+prototypeAccessors.allowSuper.get = function() {
+  var ref2 = this.currentThisScope();
+  var flags = ref2.flags;
+  return (flags & SCOPE_SUPER) > 0 || this.options.allowSuperOutsideMethod;
+};
+prototypeAccessors.allowDirectSuper.get = function() {
+  return (this.currentThisScope().flags & SCOPE_DIRECT_SUPER) > 0;
+};
+prototypeAccessors.treatFunctionsAsVar.get = function() {
+  return this.treatFunctionsAsVarInScope(this.currentScope());
+};
+prototypeAccessors.allowNewDotTarget.get = function() {
+  for (var i = this.scopeStack.length - 1; i >= 0; i--) {
+    var ref2 = this.scopeStack[i];
+    var flags = ref2.flags;
+    if (flags & (SCOPE_CLASS_STATIC_BLOCK | SCOPE_CLASS_FIELD_INIT) || flags & SCOPE_FUNCTION && !(flags & SCOPE_ARROW)) {
+      return true;
+    }
+  }
+  return false;
+};
+prototypeAccessors.allowUsing.get = function() {
+  var ref2 = this.currentScope();
+  var flags = ref2.flags;
+  if (flags & SCOPE_SWITCH) {
+    return false;
+  }
+  if (!this.inModule && flags & SCOPE_TOP) {
+    return false;
+  }
+  return true;
+};
+prototypeAccessors.inClassStaticBlock.get = function() {
+  return (this.currentVarScope().flags & SCOPE_CLASS_STATIC_BLOCK) > 0;
+};
+Parser.extend = function extend2() {
+  var plugins = [], len = arguments.length;
+  while (len--) plugins[len] = arguments[len];
+  var cls = this;
+  for (var i = 0; i < plugins.length; i++) {
+    cls = plugins[i](cls);
+  }
+  return cls;
+};
+Parser.parse = function parse5(input, options2) {
+  return new this(options2, input).parse();
+};
+Parser.parseExpressionAt = function parseExpressionAt(input, pos, options2) {
+  var parser = new this(options2, input, pos);
+  parser.nextToken();
+  return parser.parseExpression();
+};
+Parser.tokenizer = function tokenizer(input, options2) {
+  return new this(options2, input);
+};
+Object.defineProperties(Parser.prototype, prototypeAccessors);
+var pp$9 = Parser.prototype;
+var literal2 = /^(?:'((?:\\[^]|[^'\\])*?)'|"((?:\\[^]|[^"\\])*?)")/;
+pp$9.strictDirective = function(start) {
+  if (this.options.ecmaVersion < 5) {
+    return false;
+  }
+  for (; ; ) {
+    skipWhiteSpace.lastIndex = start;
+    start += skipWhiteSpace.exec(this.input)[0].length;
+    var match = literal2.exec(this.input.slice(start));
+    if (!match) {
+      return false;
+    }
+    if ((match[1] || match[2]) === "use strict") {
+      skipWhiteSpace.lastIndex = start + match[0].length;
+      var spaceAfter = skipWhiteSpace.exec(this.input), end = spaceAfter.index + spaceAfter[0].length;
+      var next = this.input.charAt(end);
+      return next === ";" || next === "}" || lineBreak.test(spaceAfter[0]) && !(/[(`.[+\-/*%<>=,?^&]/.test(next) || next === "!" && this.input.charAt(end + 1) === "=");
+    }
+    start += match[0].length;
+    skipWhiteSpace.lastIndex = start;
+    start += skipWhiteSpace.exec(this.input)[0].length;
+    if (this.input[start] === ";") {
+      start++;
+    }
+  }
+};
+pp$9.eat = function(type) {
+  if (this.type === type) {
+    this.next();
+    return true;
+  } else {
+    return false;
+  }
+};
+pp$9.isContextual = function(name) {
+  return this.type === types$1.name && this.value === name && !this.containsEsc;
+};
+pp$9.eatContextual = function(name) {
+  if (!this.isContextual(name)) {
+    return false;
+  }
+  this.next();
+  return true;
+};
+pp$9.expectContextual = function(name) {
+  if (!this.eatContextual(name)) {
+    this.unexpected();
+  }
+};
+pp$9.canInsertSemicolon = function() {
+  return this.type === types$1.eof || this.type === types$1.braceR || lineBreak.test(this.input.slice(this.lastTokEnd, this.start));
+};
+pp$9.insertSemicolon = function() {
+  if (this.canInsertSemicolon()) {
+    if (this.options.onInsertedSemicolon) {
+      this.options.onInsertedSemicolon(this.lastTokEnd, this.lastTokEndLoc);
+    }
+    return true;
+  }
+};
+pp$9.semicolon = function() {
+  if (!this.eat(types$1.semi) && !this.insertSemicolon()) {
+    this.unexpected();
+  }
+};
+pp$9.afterTrailingComma = function(tokType, notNext) {
+  if (this.type === tokType) {
+    if (this.options.onTrailingComma) {
+      this.options.onTrailingComma(this.lastTokStart, this.lastTokStartLoc);
+    }
+    if (!notNext) {
+      this.next();
+    }
+    return true;
+  }
+};
+pp$9.expect = function(type) {
+  this.eat(type) || this.unexpected();
+};
+pp$9.unexpected = function(pos) {
+  this.raise(pos != null ? pos : this.start, "Unexpected token");
+};
+var DestructuringErrors = function DestructuringErrors2() {
+  this.shorthandAssign = this.trailingComma = this.parenthesizedAssign = this.parenthesizedBind = this.doubleProto = -1;
+};
+pp$9.checkPatternErrors = function(refDestructuringErrors, isAssign) {
+  if (!refDestructuringErrors) {
+    return;
+  }
+  if (refDestructuringErrors.trailingComma > -1) {
+    this.raiseRecoverable(refDestructuringErrors.trailingComma, "Comma is not permitted after the rest element");
+  }
+  var parens = isAssign ? refDestructuringErrors.parenthesizedAssign : refDestructuringErrors.parenthesizedBind;
+  if (parens > -1) {
+    this.raiseRecoverable(parens, isAssign ? "Assigning to rvalue" : "Parenthesized pattern");
+  }
+};
+pp$9.checkExpressionErrors = function(refDestructuringErrors, andThrow) {
+  if (!refDestructuringErrors) {
+    return false;
+  }
+  var shorthandAssign = refDestructuringErrors.shorthandAssign;
+  var doubleProto = refDestructuringErrors.doubleProto;
+  if (!andThrow) {
+    return shorthandAssign >= 0 || doubleProto >= 0;
+  }
+  if (shorthandAssign >= 0) {
+    this.raise(shorthandAssign, "Shorthand property assignments are valid only in destructuring patterns");
+  }
+  if (doubleProto >= 0) {
+    this.raiseRecoverable(doubleProto, "Redefinition of __proto__ property");
+  }
+};
+pp$9.checkYieldAwaitInDefaultParams = function() {
+  if (this.yieldPos && (!this.awaitPos || this.yieldPos < this.awaitPos)) {
+    this.raise(this.yieldPos, "Yield expression cannot be a default value");
+  }
+  if (this.awaitPos) {
+    this.raise(this.awaitPos, "Await expression cannot be a default value");
+  }
+};
+pp$9.isSimpleAssignTarget = function(expr) {
+  if (expr.type === "ParenthesizedExpression") {
+    return this.isSimpleAssignTarget(expr.expression);
+  }
+  return expr.type === "Identifier" || expr.type === "MemberExpression";
+};
+var pp$8 = Parser.prototype;
+pp$8.parseTopLevel = function(node) {
+  var exports2 = /* @__PURE__ */ Object.create(null);
+  if (!node.body) {
+    node.body = [];
+  }
+  while (this.type !== types$1.eof) {
+    var stmt = this.parseStatement(null, true, exports2);
+    node.body.push(stmt);
+  }
+  if (this.inModule) {
+    for (var i = 0, list = Object.keys(this.undefinedExports); i < list.length; i += 1) {
+      var name = list[i];
+      this.raiseRecoverable(this.undefinedExports[name].start, "Export '" + name + "' is not defined");
+    }
+  }
+  this.adaptDirectivePrologue(node.body);
+  this.next();
+  node.sourceType = this.options.sourceType === "commonjs" ? "script" : this.options.sourceType;
+  return this.finishNode(node, "Program");
+};
+var loopLabel = { kind: "loop" };
+var switchLabel = { kind: "switch" };
+pp$8.isLet = function(context) {
+  if (this.options.ecmaVersion < 6 || !this.isContextual("let")) {
+    return false;
+  }
+  skipWhiteSpace.lastIndex = this.pos;
+  var skip = skipWhiteSpace.exec(this.input);
+  var next = this.pos + skip[0].length, nextCh = this.fullCharCodeAt(next);
+  if (nextCh === 91 || nextCh === 92) {
+    return true;
+  }
+  if (context) {
+    return false;
+  }
+  if (nextCh === 123) {
+    return true;
+  }
+  if (isIdentifierStart(nextCh)) {
+    var start = next;
+    do {
+      next += nextCh <= 65535 ? 1 : 2;
+    } while (isIdentifierChar(nextCh = this.fullCharCodeAt(next)));
+    if (nextCh === 92) {
+      return true;
+    }
+    var ident = this.input.slice(start, next);
+    if (!keywordRelationalOperator.test(ident)) {
+      return true;
+    }
+  }
+  return false;
+};
+pp$8.isAsyncFunction = function() {
+  if (this.options.ecmaVersion < 8 || !this.isContextual("async")) {
+    return false;
+  }
+  skipWhiteSpace.lastIndex = this.pos;
+  var skip = skipWhiteSpace.exec(this.input);
+  var next = this.pos + skip[0].length, after;
+  return !lineBreak.test(this.input.slice(this.pos, next)) && this.input.slice(next, next + 8) === "function" && (next + 8 === this.input.length || !(isIdentifierChar(after = this.fullCharCodeAt(next + 8)) || after === 92));
+};
+pp$8.isUsingKeyword = function(isAwaitUsing, isFor) {
+  if (this.options.ecmaVersion < 17 || !this.isContextual(isAwaitUsing ? "await" : "using")) {
+    return false;
+  }
+  skipWhiteSpace.lastIndex = this.pos;
+  var skip = skipWhiteSpace.exec(this.input);
+  var next = this.pos + skip[0].length;
+  if (lineBreak.test(this.input.slice(this.pos, next))) {
+    return false;
+  }
+  if (isAwaitUsing) {
+    var usingEndPos = next + 5, after;
+    if (this.input.slice(next, usingEndPos) !== "using" || usingEndPos === this.input.length || isIdentifierChar(after = this.fullCharCodeAt(usingEndPos)) || after === 92) {
+      return false;
+    }
+    skipWhiteSpace.lastIndex = usingEndPos;
+    var skipAfterUsing = skipWhiteSpace.exec(this.input);
+    next = usingEndPos + skipAfterUsing[0].length;
+    if (skipAfterUsing && lineBreak.test(this.input.slice(usingEndPos, next))) {
+      return false;
+    }
+  }
+  var ch = this.fullCharCodeAt(next);
+  if (!isIdentifierStart(ch) && ch !== 92) {
+    return false;
+  }
+  var idStart = next;
+  do {
+    next += ch <= 65535 ? 1 : 2;
+  } while (isIdentifierChar(ch = this.fullCharCodeAt(next)));
+  if (ch === 92) {
+    return true;
+  }
+  var id = this.input.slice(idStart, next);
+  if (keywordRelationalOperator.test(id) || isFor && id === "of") {
+    return false;
+  }
+  return true;
+};
+pp$8.isAwaitUsing = function(isFor) {
+  return this.isUsingKeyword(true, isFor);
+};
+pp$8.isUsing = function(isFor) {
+  return this.isUsingKeyword(false, isFor);
+};
+pp$8.parseStatement = function(context, topLevel, exports2) {
+  var starttype = this.type, node = this.startNode(), kind;
+  if (this.isLet(context)) {
+    starttype = types$1._var;
+    kind = "let";
+  }
+  switch (starttype) {
+    case types$1._break:
+    case types$1._continue:
+      return this.parseBreakContinueStatement(node, starttype.keyword);
+    case types$1._debugger:
+      return this.parseDebuggerStatement(node);
+    case types$1._do:
+      return this.parseDoStatement(node);
+    case types$1._for:
+      return this.parseForStatement(node);
+    case types$1._function:
+      if (context && (this.strict || context !== "if" && context !== "label") && this.options.ecmaVersion >= 6) {
+        this.unexpected();
+      }
+      return this.parseFunctionStatement(node, false, !context);
+    case types$1._class:
+      if (context) {
+        this.unexpected();
+      }
+      return this.parseClass(node, true);
+    case types$1._if:
+      return this.parseIfStatement(node);
+    case types$1._return:
+      return this.parseReturnStatement(node);
+    case types$1._switch:
+      return this.parseSwitchStatement(node);
+    case types$1._throw:
+      return this.parseThrowStatement(node);
+    case types$1._try:
+      return this.parseTryStatement(node);
+    case types$1._const:
+    case types$1._var:
+      kind = kind || this.value;
+      if (context && kind !== "var") {
+        this.unexpected();
+      }
+      return this.parseVarStatement(node, kind);
+    case types$1._while:
+      return this.parseWhileStatement(node);
+    case types$1._with:
+      return this.parseWithStatement(node);
+    case types$1.braceL:
+      return this.parseBlock(true, node);
+    case types$1.semi:
+      return this.parseEmptyStatement(node);
+    case types$1._export:
+    case types$1._import:
+      if (this.options.ecmaVersion > 10 && starttype === types$1._import) {
+        skipWhiteSpace.lastIndex = this.pos;
+        var skip = skipWhiteSpace.exec(this.input);
+        var next = this.pos + skip[0].length, nextCh = this.input.charCodeAt(next);
+        if (nextCh === 40 || nextCh === 46) {
+          return this.parseExpressionStatement(node, this.parseExpression());
+        }
+      }
+      if (!this.options.allowImportExportEverywhere) {
+        if (!topLevel) {
+          this.raise(this.start, "'import' and 'export' may only appear at the top level");
+        }
+        if (!this.inModule) {
+          this.raise(this.start, "'import' and 'export' may appear only with 'sourceType: module'");
+        }
+      }
+      return starttype === types$1._import ? this.parseImport(node) : this.parseExport(node, exports2);
+    // If the statement does not start with a statement keyword or a
+    // brace, it's an ExpressionStatement or LabeledStatement. We
+    // simply start parsing an expression, and afterwards, if the
+    // next token is a colon and the expression was a simple
+    // Identifier node, we switch to interpreting it as a label.
+    default:
+      if (this.isAsyncFunction()) {
+        if (context) {
+          this.unexpected();
+        }
+        this.next();
+        return this.parseFunctionStatement(node, true, !context);
+      }
+      var usingKind = this.isAwaitUsing(false) ? "await using" : this.isUsing(false) ? "using" : null;
+      if (usingKind) {
+        if (!this.allowUsing) {
+          this.raise(this.start, "Using declaration cannot appear in the top level when source type is `script` or in the bare case statement");
+        }
+        if (usingKind === "await using") {
+          if (!this.canAwait) {
+            this.raise(this.start, "Await using cannot appear outside of async function");
+          }
+          this.next();
+        }
+        this.next();
+        this.parseVar(node, false, usingKind);
+        this.semicolon();
+        return this.finishNode(node, "VariableDeclaration");
+      }
+      var maybeName = this.value, expr = this.parseExpression();
+      if (starttype === types$1.name && expr.type === "Identifier" && this.eat(types$1.colon)) {
+        return this.parseLabeledStatement(node, maybeName, expr, context);
+      } else {
+        return this.parseExpressionStatement(node, expr);
+      }
+  }
+};
+pp$8.parseBreakContinueStatement = function(node, keyword) {
+  var isBreak = keyword === "break";
+  this.next();
+  if (this.eat(types$1.semi) || this.insertSemicolon()) {
+    node.label = null;
+  } else if (this.type !== types$1.name) {
+    this.unexpected();
+  } else {
+    node.label = this.parseIdent();
+    this.semicolon();
+  }
+  var i = 0;
+  for (; i < this.labels.length; ++i) {
+    var lab = this.labels[i];
+    if (node.label == null || lab.name === node.label.name) {
+      if (lab.kind != null && (isBreak || lab.kind === "loop")) {
+        break;
+      }
+      if (node.label && isBreak) {
+        break;
+      }
+    }
+  }
+  if (i === this.labels.length) {
+    this.raise(node.start, "Unsyntactic " + keyword);
+  }
+  return this.finishNode(node, isBreak ? "BreakStatement" : "ContinueStatement");
+};
+pp$8.parseDebuggerStatement = function(node) {
+  this.next();
+  this.semicolon();
+  return this.finishNode(node, "DebuggerStatement");
+};
+pp$8.parseDoStatement = function(node) {
+  this.next();
+  this.labels.push(loopLabel);
+  node.body = this.parseStatement("do");
+  this.labels.pop();
+  this.expect(types$1._while);
+  node.test = this.parseParenExpression();
+  if (this.options.ecmaVersion >= 6) {
+    this.eat(types$1.semi);
+  } else {
+    this.semicolon();
+  }
+  return this.finishNode(node, "DoWhileStatement");
+};
+pp$8.parseForStatement = function(node) {
+  this.next();
+  var awaitAt = this.options.ecmaVersion >= 9 && this.canAwait && this.eatContextual("await") ? this.lastTokStart : -1;
+  this.labels.push(loopLabel);
+  this.enterScope(0);
+  this.expect(types$1.parenL);
+  if (this.type === types$1.semi) {
+    if (awaitAt > -1) {
+      this.unexpected(awaitAt);
+    }
+    return this.parseFor(node, null);
+  }
+  var isLet = this.isLet();
+  if (this.type === types$1._var || this.type === types$1._const || isLet) {
+    var init$1 = this.startNode(), kind = isLet ? "let" : this.value;
+    this.next();
+    this.parseVar(init$1, true, kind);
+    this.finishNode(init$1, "VariableDeclaration");
+    return this.parseForAfterInit(node, init$1, awaitAt);
+  }
+  var startsWithLet = this.isContextual("let"), isForOf = false;
+  var usingKind = this.isUsing(true) ? "using" : this.isAwaitUsing(true) ? "await using" : null;
+  if (usingKind) {
+    var init$2 = this.startNode();
+    this.next();
+    if (usingKind === "await using") {
+      if (!this.canAwait) {
+        this.raise(this.start, "Await using cannot appear outside of async function");
+      }
+      this.next();
+    }
+    this.parseVar(init$2, true, usingKind);
+    this.finishNode(init$2, "VariableDeclaration");
+    return this.parseForAfterInit(node, init$2, awaitAt);
+  }
+  var containsEsc = this.containsEsc;
+  var refDestructuringErrors = new DestructuringErrors();
+  var initPos = this.start;
+  var init = awaitAt > -1 ? this.parseExprSubscripts(refDestructuringErrors, "await") : this.parseExpression(true, refDestructuringErrors);
+  if (this.type === types$1._in || (isForOf = this.options.ecmaVersion >= 6 && this.isContextual("of"))) {
+    if (awaitAt > -1) {
+      if (this.type === types$1._in) {
+        this.unexpected(awaitAt);
+      }
+      node.await = true;
+    } else if (isForOf && this.options.ecmaVersion >= 8) {
+      if (init.start === initPos && !containsEsc && init.type === "Identifier" && init.name === "async") {
+        this.unexpected();
+      } else if (this.options.ecmaVersion >= 9) {
+        node.await = false;
+      }
+    }
+    if (startsWithLet && isForOf) {
+      this.raise(init.start, "The left-hand side of a for-of loop may not start with 'let'.");
+    }
+    this.toAssignable(init, false, refDestructuringErrors);
+    this.checkLValPattern(init);
+    return this.parseForIn(node, init);
+  } else {
+    this.checkExpressionErrors(refDestructuringErrors, true);
+  }
+  if (awaitAt > -1) {
+    this.unexpected(awaitAt);
+  }
+  return this.parseFor(node, init);
+};
+pp$8.parseForAfterInit = function(node, init, awaitAt) {
+  if ((this.type === types$1._in || this.options.ecmaVersion >= 6 && this.isContextual("of")) && init.declarations.length === 1) {
+    if (this.options.ecmaVersion >= 9) {
+      if (this.type === types$1._in) {
+        if (awaitAt > -1) {
+          this.unexpected(awaitAt);
+        }
+      } else {
+        node.await = awaitAt > -1;
+      }
+    }
+    return this.parseForIn(node, init);
+  }
+  if (awaitAt > -1) {
+    this.unexpected(awaitAt);
+  }
+  return this.parseFor(node, init);
+};
+pp$8.parseFunctionStatement = function(node, isAsync2, declarationPosition) {
+  this.next();
+  return this.parseFunction(node, FUNC_STATEMENT | (declarationPosition ? 0 : FUNC_HANGING_STATEMENT), false, isAsync2);
+};
+pp$8.parseIfStatement = function(node) {
+  this.next();
+  node.test = this.parseParenExpression();
+  node.consequent = this.parseStatement("if");
+  node.alternate = this.eat(types$1._else) ? this.parseStatement("if") : null;
+  return this.finishNode(node, "IfStatement");
+};
+pp$8.parseReturnStatement = function(node) {
+  if (!this.allowReturn) {
+    this.raise(this.start, "'return' outside of function");
+  }
+  this.next();
+  if (this.eat(types$1.semi) || this.insertSemicolon()) {
+    node.argument = null;
+  } else {
+    node.argument = this.parseExpression();
+    this.semicolon();
+  }
+  return this.finishNode(node, "ReturnStatement");
+};
+pp$8.parseSwitchStatement = function(node) {
+  this.next();
+  node.discriminant = this.parseParenExpression();
+  node.cases = [];
+  this.expect(types$1.braceL);
+  this.labels.push(switchLabel);
+  this.enterScope(SCOPE_SWITCH);
+  var cur;
+  for (var sawDefault = false; this.type !== types$1.braceR; ) {
+    if (this.type === types$1._case || this.type === types$1._default) {
+      var isCase = this.type === types$1._case;
+      if (cur) {
+        this.finishNode(cur, "SwitchCase");
+      }
+      node.cases.push(cur = this.startNode());
+      cur.consequent = [];
+      this.next();
+      if (isCase) {
+        cur.test = this.parseExpression();
+      } else {
+        if (sawDefault) {
+          this.raiseRecoverable(this.lastTokStart, "Multiple default clauses");
+        }
+        sawDefault = true;
+        cur.test = null;
+      }
+      this.expect(types$1.colon);
+    } else {
+      if (!cur) {
+        this.unexpected();
+      }
+      cur.consequent.push(this.parseStatement(null));
+    }
+  }
+  this.exitScope();
+  if (cur) {
+    this.finishNode(cur, "SwitchCase");
+  }
+  this.next();
+  this.labels.pop();
+  return this.finishNode(node, "SwitchStatement");
+};
+pp$8.parseThrowStatement = function(node) {
+  this.next();
+  if (lineBreak.test(this.input.slice(this.lastTokEnd, this.start))) {
+    this.raise(this.lastTokEnd, "Illegal newline after throw");
+  }
+  node.argument = this.parseExpression();
+  this.semicolon();
+  return this.finishNode(node, "ThrowStatement");
+};
+var empty$1 = [];
+pp$8.parseCatchClauseParam = function() {
+  var param = this.parseBindingAtom();
+  var simple = param.type === "Identifier";
+  this.enterScope(simple ? SCOPE_SIMPLE_CATCH : 0);
+  this.checkLValPattern(param, simple ? BIND_SIMPLE_CATCH : BIND_LEXICAL);
+  this.expect(types$1.parenR);
+  return param;
+};
+pp$8.parseTryStatement = function(node) {
+  this.next();
+  node.block = this.parseBlock();
+  node.handler = null;
+  if (this.type === types$1._catch) {
+    var clause = this.startNode();
+    this.next();
+    if (this.eat(types$1.parenL)) {
+      clause.param = this.parseCatchClauseParam();
+    } else {
+      if (this.options.ecmaVersion < 10) {
+        this.unexpected();
+      }
+      clause.param = null;
+      this.enterScope(0);
+    }
+    clause.body = this.parseBlock(false);
+    this.exitScope();
+    node.handler = this.finishNode(clause, "CatchClause");
+  }
+  node.finalizer = this.eat(types$1._finally) ? this.parseBlock() : null;
+  if (!node.handler && !node.finalizer) {
+    this.raise(node.start, "Missing catch or finally clause");
+  }
+  return this.finishNode(node, "TryStatement");
+};
+pp$8.parseVarStatement = function(node, kind, allowMissingInitializer) {
+  this.next();
+  this.parseVar(node, false, kind, allowMissingInitializer);
+  this.semicolon();
+  return this.finishNode(node, "VariableDeclaration");
+};
+pp$8.parseWhileStatement = function(node) {
+  this.next();
+  node.test = this.parseParenExpression();
+  this.labels.push(loopLabel);
+  node.body = this.parseStatement("while");
+  this.labels.pop();
+  return this.finishNode(node, "WhileStatement");
+};
+pp$8.parseWithStatement = function(node) {
+  if (this.strict) {
+    this.raise(this.start, "'with' in strict mode");
+  }
+  this.next();
+  node.object = this.parseParenExpression();
+  node.body = this.parseStatement("with");
+  return this.finishNode(node, "WithStatement");
+};
+pp$8.parseEmptyStatement = function(node) {
+  this.next();
+  return this.finishNode(node, "EmptyStatement");
+};
+pp$8.parseLabeledStatement = function(node, maybeName, expr, context) {
+  for (var i$1 = 0, list = this.labels; i$1 < list.length; i$1 += 1) {
+    var label = list[i$1];
+    if (label.name === maybeName) {
+      this.raise(expr.start, "Label '" + maybeName + "' is already declared");
+    }
+  }
+  var kind = this.type.isLoop ? "loop" : this.type === types$1._switch ? "switch" : null;
+  for (var i = this.labels.length - 1; i >= 0; i--) {
+    var label$1 = this.labels[i];
+    if (label$1.statementStart === node.start) {
+      label$1.statementStart = this.start;
+      label$1.kind = kind;
+    } else {
+      break;
+    }
+  }
+  this.labels.push({ name: maybeName, kind, statementStart: this.start });
+  node.body = this.parseStatement(context ? context.indexOf("label") === -1 ? context + "label" : context : "label");
+  this.labels.pop();
+  node.label = expr;
+  return this.finishNode(node, "LabeledStatement");
+};
+pp$8.parseExpressionStatement = function(node, expr) {
+  node.expression = expr;
+  this.semicolon();
+  return this.finishNode(node, "ExpressionStatement");
+};
+pp$8.parseBlock = function(createNewLexicalScope, node, exitStrict) {
+  if (createNewLexicalScope === void 0) createNewLexicalScope = true;
+  if (node === void 0) node = this.startNode();
+  node.body = [];
+  this.expect(types$1.braceL);
+  if (createNewLexicalScope) {
+    this.enterScope(0);
+  }
+  while (this.type !== types$1.braceR) {
+    var stmt = this.parseStatement(null);
+    node.body.push(stmt);
+  }
+  if (exitStrict) {
+    this.strict = false;
+  }
+  this.next();
+  if (createNewLexicalScope) {
+    this.exitScope();
+  }
+  return this.finishNode(node, "BlockStatement");
+};
+pp$8.parseFor = function(node, init) {
+  node.init = init;
+  this.expect(types$1.semi);
+  node.test = this.type === types$1.semi ? null : this.parseExpression();
+  this.expect(types$1.semi);
+  node.update = this.type === types$1.parenR ? null : this.parseExpression();
+  this.expect(types$1.parenR);
+  node.body = this.parseStatement("for");
+  this.exitScope();
+  this.labels.pop();
+  return this.finishNode(node, "ForStatement");
+};
+pp$8.parseForIn = function(node, init) {
+  var isForIn = this.type === types$1._in;
+  this.next();
+  if (init.type === "VariableDeclaration" && init.declarations[0].init != null && (!isForIn || this.options.ecmaVersion < 8 || this.strict || init.kind !== "var" || init.declarations[0].id.type !== "Identifier")) {
+    this.raise(
+      init.start,
+      (isForIn ? "for-in" : "for-of") + " loop variable declaration may not have an initializer"
+    );
+  }
+  node.left = init;
+  node.right = isForIn ? this.parseExpression() : this.parseMaybeAssign();
+  this.expect(types$1.parenR);
+  node.body = this.parseStatement("for");
+  this.exitScope();
+  this.labels.pop();
+  return this.finishNode(node, isForIn ? "ForInStatement" : "ForOfStatement");
+};
+pp$8.parseVar = function(node, isFor, kind, allowMissingInitializer) {
+  node.declarations = [];
+  node.kind = kind;
+  for (; ; ) {
+    var decl = this.startNode();
+    this.parseVarId(decl, kind);
+    if (this.eat(types$1.eq)) {
+      decl.init = this.parseMaybeAssign(isFor);
+    } else if (!allowMissingInitializer && kind === "const" && !(this.type === types$1._in || this.options.ecmaVersion >= 6 && this.isContextual("of"))) {
+      this.unexpected();
+    } else if (!allowMissingInitializer && (kind === "using" || kind === "await using") && this.options.ecmaVersion >= 17 && this.type !== types$1._in && !this.isContextual("of")) {
+      this.raise(this.lastTokEnd, "Missing initializer in " + kind + " declaration");
+    } else if (!allowMissingInitializer && decl.id.type !== "Identifier" && !(isFor && (this.type === types$1._in || this.isContextual("of")))) {
+      this.raise(this.lastTokEnd, "Complex binding patterns require an initialization value");
+    } else {
+      decl.init = null;
+    }
+    node.declarations.push(this.finishNode(decl, "VariableDeclarator"));
+    if (!this.eat(types$1.comma)) {
+      break;
+    }
+  }
+  return node;
+};
+pp$8.parseVarId = function(decl, kind) {
+  decl.id = kind === "using" || kind === "await using" ? this.parseIdent() : this.parseBindingAtom();
+  this.checkLValPattern(decl.id, kind === "var" ? BIND_VAR : BIND_LEXICAL, false);
+};
+var FUNC_STATEMENT = 1;
+var FUNC_HANGING_STATEMENT = 2;
+var FUNC_NULLABLE_ID = 4;
+pp$8.parseFunction = function(node, statement, allowExpressionBody, isAsync2, forInit) {
+  this.initFunction(node);
+  if (this.options.ecmaVersion >= 9 || this.options.ecmaVersion >= 6 && !isAsync2) {
+    if (this.type === types$1.star && statement & FUNC_HANGING_STATEMENT) {
+      this.unexpected();
+    }
+    node.generator = this.eat(types$1.star);
+  }
+  if (this.options.ecmaVersion >= 8) {
+    node.async = !!isAsync2;
+  }
+  if (statement & FUNC_STATEMENT) {
+    node.id = statement & FUNC_NULLABLE_ID && this.type !== types$1.name ? null : this.parseIdent();
+    if (node.id && !(statement & FUNC_HANGING_STATEMENT)) {
+      this.checkLValSimple(node.id, this.strict || node.generator || node.async ? this.treatFunctionsAsVar ? BIND_VAR : BIND_LEXICAL : BIND_FUNCTION);
+    }
+  }
+  var oldYieldPos = this.yieldPos, oldAwaitPos = this.awaitPos, oldAwaitIdentPos = this.awaitIdentPos;
+  this.yieldPos = 0;
+  this.awaitPos = 0;
+  this.awaitIdentPos = 0;
+  this.enterScope(functionFlags(node.async, node.generator));
+  if (!(statement & FUNC_STATEMENT)) {
+    node.id = this.type === types$1.name ? this.parseIdent() : null;
+  }
+  this.parseFunctionParams(node);
+  this.parseFunctionBody(node, allowExpressionBody, false, forInit);
+  this.yieldPos = oldYieldPos;
+  this.awaitPos = oldAwaitPos;
+  this.awaitIdentPos = oldAwaitIdentPos;
+  return this.finishNode(node, statement & FUNC_STATEMENT ? "FunctionDeclaration" : "FunctionExpression");
+};
+pp$8.parseFunctionParams = function(node) {
+  this.expect(types$1.parenL);
+  node.params = this.parseBindingList(types$1.parenR, false, this.options.ecmaVersion >= 8);
+  this.checkYieldAwaitInDefaultParams();
+};
+pp$8.parseClass = function(node, isStatement) {
+  this.next();
+  var oldStrict = this.strict;
+  this.strict = true;
+  this.parseClassId(node, isStatement);
+  this.parseClassSuper(node);
+  var privateNameMap = this.enterClassBody();
+  var classBody = this.startNode();
+  var hadConstructor = false;
+  classBody.body = [];
+  this.expect(types$1.braceL);
+  while (this.type !== types$1.braceR) {
+    var element = this.parseClassElement(node.superClass !== null);
+    if (element) {
+      classBody.body.push(element);
+      if (element.type === "MethodDefinition" && element.kind === "constructor") {
+        if (hadConstructor) {
+          this.raiseRecoverable(element.start, "Duplicate constructor in the same class");
+        }
+        hadConstructor = true;
+      } else if (element.key && element.key.type === "PrivateIdentifier" && isPrivateNameConflicted(privateNameMap, element)) {
+        this.raiseRecoverable(element.key.start, "Identifier '#" + element.key.name + "' has already been declared");
+      }
+    }
+  }
+  this.strict = oldStrict;
+  this.next();
+  node.body = this.finishNode(classBody, "ClassBody");
+  this.exitClassBody();
+  return this.finishNode(node, isStatement ? "ClassDeclaration" : "ClassExpression");
+};
+pp$8.parseClassElement = function(constructorAllowsSuper) {
+  if (this.eat(types$1.semi)) {
+    return null;
+  }
+  var ecmaVersion = this.options.ecmaVersion;
+  var node = this.startNode();
+  var keyName = "";
+  var isGenerator = false;
+  var isAsync2 = false;
+  var kind = "method";
+  var isStatic = false;
+  if (this.eatContextual("static")) {
+    if (ecmaVersion >= 13 && this.eat(types$1.braceL)) {
+      this.parseClassStaticBlock(node);
+      return node;
+    }
+    if (this.isClassElementNameStart() || this.type === types$1.star) {
+      isStatic = true;
+    } else {
+      keyName = "static";
+    }
+  }
+  node.static = isStatic;
+  if (!keyName && ecmaVersion >= 8 && this.eatContextual("async")) {
+    if ((this.isClassElementNameStart() || this.type === types$1.star) && !this.canInsertSemicolon()) {
+      isAsync2 = true;
+    } else {
+      keyName = "async";
+    }
+  }
+  if (!keyName && (ecmaVersion >= 9 || !isAsync2) && this.eat(types$1.star)) {
+    isGenerator = true;
+  }
+  if (!keyName && !isAsync2 && !isGenerator) {
+    var lastValue = this.value;
+    if (this.eatContextual("get") || this.eatContextual("set")) {
+      if (this.isClassElementNameStart()) {
+        kind = lastValue;
+      } else {
+        keyName = lastValue;
+      }
+    }
+  }
+  if (keyName) {
+    node.computed = false;
+    node.key = this.startNodeAt(this.lastTokStart, this.lastTokStartLoc);
+    node.key.name = keyName;
+    this.finishNode(node.key, "Identifier");
+  } else {
+    this.parseClassElementName(node);
+  }
+  if (ecmaVersion < 13 || this.type === types$1.parenL || kind !== "method" || isGenerator || isAsync2) {
+    var isConstructor = !node.static && checkKeyName(node, "constructor");
+    var allowsDirectSuper = isConstructor && constructorAllowsSuper;
+    if (isConstructor && kind !== "method") {
+      this.raise(node.key.start, "Constructor can't have get/set modifier");
+    }
+    node.kind = isConstructor ? "constructor" : kind;
+    this.parseClassMethod(node, isGenerator, isAsync2, allowsDirectSuper);
+  } else {
+    this.parseClassField(node);
+  }
+  return node;
+};
+pp$8.isClassElementNameStart = function() {
+  return this.type === types$1.name || this.type === types$1.privateId || this.type === types$1.num || this.type === types$1.string || this.type === types$1.bracketL || this.type.keyword;
+};
+pp$8.parseClassElementName = function(element) {
+  if (this.type === types$1.privateId) {
+    if (this.value === "constructor") {
+      this.raise(this.start, "Classes can't have an element named '#constructor'");
+    }
+    element.computed = false;
+    element.key = this.parsePrivateIdent();
+  } else {
+    this.parsePropertyName(element);
+  }
+};
+pp$8.parseClassMethod = function(method, isGenerator, isAsync2, allowsDirectSuper) {
+  var key = method.key;
+  if (method.kind === "constructor") {
+    if (isGenerator) {
+      this.raise(key.start, "Constructor can't be a generator");
+    }
+    if (isAsync2) {
+      this.raise(key.start, "Constructor can't be an async method");
+    }
+  } else if (method.static && checkKeyName(method, "prototype")) {
+    this.raise(key.start, "Classes may not have a static property named prototype");
+  }
+  var value = method.value = this.parseMethod(isGenerator, isAsync2, allowsDirectSuper);
+  if (method.kind === "get" && value.params.length !== 0) {
+    this.raiseRecoverable(value.start, "getter should have no params");
+  }
+  if (method.kind === "set" && value.params.length !== 1) {
+    this.raiseRecoverable(value.start, "setter should have exactly one param");
+  }
+  if (method.kind === "set" && value.params[0].type === "RestElement") {
+    this.raiseRecoverable(value.params[0].start, "Setter cannot use rest params");
+  }
+  return this.finishNode(method, "MethodDefinition");
+};
+pp$8.parseClassField = function(field) {
+  if (checkKeyName(field, "constructor")) {
+    this.raise(field.key.start, "Classes can't have a field named 'constructor'");
+  } else if (field.static && checkKeyName(field, "prototype")) {
+    this.raise(field.key.start, "Classes can't have a static field named 'prototype'");
+  }
+  if (this.eat(types$1.eq)) {
+    this.enterScope(SCOPE_CLASS_FIELD_INIT | SCOPE_SUPER);
+    field.value = this.parseMaybeAssign();
+    this.exitScope();
+  } else {
+    field.value = null;
+  }
+  this.semicolon();
+  return this.finishNode(field, "PropertyDefinition");
+};
+pp$8.parseClassStaticBlock = function(node) {
+  node.body = [];
+  var oldLabels = this.labels;
+  this.labels = [];
+  this.enterScope(SCOPE_CLASS_STATIC_BLOCK | SCOPE_SUPER);
+  while (this.type !== types$1.braceR) {
+    var stmt = this.parseStatement(null);
+    node.body.push(stmt);
+  }
+  this.next();
+  this.exitScope();
+  this.labels = oldLabels;
+  return this.finishNode(node, "StaticBlock");
+};
+pp$8.parseClassId = function(node, isStatement) {
+  if (this.type === types$1.name) {
+    node.id = this.parseIdent();
+    if (isStatement) {
+      this.checkLValSimple(node.id, BIND_LEXICAL, false);
+    }
+  } else {
+    if (isStatement === true) {
+      this.unexpected();
+    }
+    node.id = null;
+  }
+};
+pp$8.parseClassSuper = function(node) {
+  node.superClass = this.eat(types$1._extends) ? this.parseExprSubscripts(null, false) : null;
+};
+pp$8.enterClassBody = function() {
+  var element = { declared: /* @__PURE__ */ Object.create(null), used: [] };
+  this.privateNameStack.push(element);
+  return element.declared;
+};
+pp$8.exitClassBody = function() {
+  var ref2 = this.privateNameStack.pop();
+  var declared = ref2.declared;
+  var used = ref2.used;
+  if (!this.options.checkPrivateFields) {
+    return;
+  }
+  var len = this.privateNameStack.length;
+  var parent = len === 0 ? null : this.privateNameStack[len - 1];
+  for (var i = 0; i < used.length; ++i) {
+    var id = used[i];
+    if (!hasOwn(declared, id.name)) {
+      if (parent) {
+        parent.used.push(id);
+      } else {
+        this.raiseRecoverable(id.start, "Private field '#" + id.name + "' must be declared in an enclosing class");
+      }
+    }
+  }
+};
+function isPrivateNameConflicted(privateNameMap, element) {
+  var name = element.key.name;
+  var curr = privateNameMap[name];
+  var next = "true";
+  if (element.type === "MethodDefinition" && (element.kind === "get" || element.kind === "set")) {
+    next = (element.static ? "s" : "i") + element.kind;
+  }
+  if (curr === "iget" && next === "iset" || curr === "iset" && next === "iget" || curr === "sget" && next === "sset" || curr === "sset" && next === "sget") {
+    privateNameMap[name] = "true";
+    return false;
+  } else if (!curr) {
+    privateNameMap[name] = next;
+    return false;
+  } else {
+    return true;
+  }
+}
+function checkKeyName(node, name) {
+  var computed = node.computed;
+  var key = node.key;
+  return !computed && (key.type === "Identifier" && key.name === name || key.type === "Literal" && key.value === name);
+}
+pp$8.parseExportAllDeclaration = function(node, exports2) {
+  if (this.options.ecmaVersion >= 11) {
+    if (this.eatContextual("as")) {
+      node.exported = this.parseModuleExportName();
+      this.checkExport(exports2, node.exported, this.lastTokStart);
+    } else {
+      node.exported = null;
+    }
+  }
+  this.expectContextual("from");
+  if (this.type !== types$1.string) {
+    this.unexpected();
+  }
+  node.source = this.parseExprAtom();
+  if (this.options.ecmaVersion >= 16) {
+    node.attributes = this.parseWithClause();
+  }
+  this.semicolon();
+  return this.finishNode(node, "ExportAllDeclaration");
+};
+pp$8.parseExport = function(node, exports2) {
+  this.next();
+  if (this.eat(types$1.star)) {
+    return this.parseExportAllDeclaration(node, exports2);
+  }
+  if (this.eat(types$1._default)) {
+    this.checkExport(exports2, "default", this.lastTokStart);
+    node.declaration = this.parseExportDefaultDeclaration();
+    return this.finishNode(node, "ExportDefaultDeclaration");
+  }
+  if (this.shouldParseExportStatement()) {
+    node.declaration = this.parseExportDeclaration(node);
+    if (node.declaration.type === "VariableDeclaration") {
+      this.checkVariableExport(exports2, node.declaration.declarations);
+    } else {
+      this.checkExport(exports2, node.declaration.id, node.declaration.id.start);
+    }
+    node.specifiers = [];
+    node.source = null;
+    if (this.options.ecmaVersion >= 16) {
+      node.attributes = [];
+    }
+  } else {
+    node.declaration = null;
+    node.specifiers = this.parseExportSpecifiers(exports2);
+    if (this.eatContextual("from")) {
+      if (this.type !== types$1.string) {
+        this.unexpected();
+      }
+      node.source = this.parseExprAtom();
+      if (this.options.ecmaVersion >= 16) {
+        node.attributes = this.parseWithClause();
+      }
+    } else {
+      for (var i = 0, list = node.specifiers; i < list.length; i += 1) {
+        var spec = list[i];
+        this.checkUnreserved(spec.local);
+        this.checkLocalExport(spec.local);
+        if (spec.local.type === "Literal") {
+          this.raise(spec.local.start, "A string literal cannot be used as an exported binding without `from`.");
+        }
+      }
+      node.source = null;
+      if (this.options.ecmaVersion >= 16) {
+        node.attributes = [];
+      }
+    }
+    this.semicolon();
+  }
+  return this.finishNode(node, "ExportNamedDeclaration");
+};
+pp$8.parseExportDeclaration = function(node) {
+  return this.parseStatement(null);
+};
+pp$8.parseExportDefaultDeclaration = function() {
+  var isAsync2;
+  if (this.type === types$1._function || (isAsync2 = this.isAsyncFunction())) {
+    var fNode = this.startNode();
+    this.next();
+    if (isAsync2) {
+      this.next();
+    }
+    return this.parseFunction(fNode, FUNC_STATEMENT | FUNC_NULLABLE_ID, false, isAsync2);
+  } else if (this.type === types$1._class) {
+    var cNode = this.startNode();
+    return this.parseClass(cNode, "nullableID");
+  } else {
+    var declaration = this.parseMaybeAssign();
+    this.semicolon();
+    return declaration;
+  }
+};
+pp$8.checkExport = function(exports2, name, pos) {
+  if (!exports2) {
+    return;
+  }
+  if (typeof name !== "string") {
+    name = name.type === "Identifier" ? name.name : name.value;
+  }
+  if (hasOwn(exports2, name)) {
+    this.raiseRecoverable(pos, "Duplicate export '" + name + "'");
+  }
+  exports2[name] = true;
+};
+pp$8.checkPatternExport = function(exports2, pat) {
+  var type = pat.type;
+  if (type === "Identifier") {
+    this.checkExport(exports2, pat, pat.start);
+  } else if (type === "ObjectPattern") {
+    for (var i = 0, list = pat.properties; i < list.length; i += 1) {
+      var prop = list[i];
+      this.checkPatternExport(exports2, prop);
+    }
+  } else if (type === "ArrayPattern") {
+    for (var i$1 = 0, list$1 = pat.elements; i$1 < list$1.length; i$1 += 1) {
+      var elt = list$1[i$1];
+      if (elt) {
+        this.checkPatternExport(exports2, elt);
+      }
+    }
+  } else if (type === "Property") {
+    this.checkPatternExport(exports2, pat.value);
+  } else if (type === "AssignmentPattern") {
+    this.checkPatternExport(exports2, pat.left);
+  } else if (type === "RestElement") {
+    this.checkPatternExport(exports2, pat.argument);
+  }
+};
+pp$8.checkVariableExport = function(exports2, decls) {
+  if (!exports2) {
+    return;
+  }
+  for (var i = 0, list = decls; i < list.length; i += 1) {
+    var decl = list[i];
+    this.checkPatternExport(exports2, decl.id);
+  }
+};
+pp$8.shouldParseExportStatement = function() {
+  return this.type.keyword === "var" || this.type.keyword === "const" || this.type.keyword === "class" || this.type.keyword === "function" || this.isLet() || this.isAsyncFunction();
+};
+pp$8.parseExportSpecifier = function(exports2) {
+  var node = this.startNode();
+  node.local = this.parseModuleExportName();
+  node.exported = this.eatContextual("as") ? this.parseModuleExportName() : node.local;
+  this.checkExport(
+    exports2,
+    node.exported,
+    node.exported.start
+  );
+  return this.finishNode(node, "ExportSpecifier");
+};
+pp$8.parseExportSpecifiers = function(exports2) {
+  var nodes = [], first = true;
+  this.expect(types$1.braceL);
+  while (!this.eat(types$1.braceR)) {
+    if (!first) {
+      this.expect(types$1.comma);
+      if (this.afterTrailingComma(types$1.braceR)) {
+        break;
+      }
+    } else {
+      first = false;
+    }
+    nodes.push(this.parseExportSpecifier(exports2));
+  }
+  return nodes;
+};
+pp$8.parseImport = function(node) {
+  this.next();
+  if (this.type === types$1.string) {
+    node.specifiers = empty$1;
+    node.source = this.parseExprAtom();
+  } else {
+    node.specifiers = this.parseImportSpecifiers();
+    this.expectContextual("from");
+    node.source = this.type === types$1.string ? this.parseExprAtom() : this.unexpected();
+  }
+  if (this.options.ecmaVersion >= 16) {
+    node.attributes = this.parseWithClause();
+  }
+  this.semicolon();
+  return this.finishNode(node, "ImportDeclaration");
+};
+pp$8.parseImportSpecifier = function() {
+  var node = this.startNode();
+  node.imported = this.parseModuleExportName();
+  if (this.eatContextual("as")) {
+    node.local = this.parseIdent();
+  } else {
+    this.checkUnreserved(node.imported);
+    node.local = node.imported;
+  }
+  this.checkLValSimple(node.local, BIND_LEXICAL);
+  return this.finishNode(node, "ImportSpecifier");
+};
+pp$8.parseImportDefaultSpecifier = function() {
+  var node = this.startNode();
+  node.local = this.parseIdent();
+  this.checkLValSimple(node.local, BIND_LEXICAL);
+  return this.finishNode(node, "ImportDefaultSpecifier");
+};
+pp$8.parseImportNamespaceSpecifier = function() {
+  var node = this.startNode();
+  this.next();
+  this.expectContextual("as");
+  node.local = this.parseIdent();
+  this.checkLValSimple(node.local, BIND_LEXICAL);
+  return this.finishNode(node, "ImportNamespaceSpecifier");
+};
+pp$8.parseImportSpecifiers = function() {
+  var nodes = [], first = true;
+  if (this.type === types$1.name) {
+    nodes.push(this.parseImportDefaultSpecifier());
+    if (!this.eat(types$1.comma)) {
+      return nodes;
+    }
+  }
+  if (this.type === types$1.star) {
+    nodes.push(this.parseImportNamespaceSpecifier());
+    return nodes;
+  }
+  this.expect(types$1.braceL);
+  while (!this.eat(types$1.braceR)) {
+    if (!first) {
+      this.expect(types$1.comma);
+      if (this.afterTrailingComma(types$1.braceR)) {
+        break;
+      }
+    } else {
+      first = false;
+    }
+    nodes.push(this.parseImportSpecifier());
+  }
+  return nodes;
+};
+pp$8.parseWithClause = function() {
+  var nodes = [];
+  if (!this.eat(types$1._with)) {
+    return nodes;
+  }
+  this.expect(types$1.braceL);
+  var attributeKeys = {};
+  var first = true;
+  while (!this.eat(types$1.braceR)) {
+    if (!first) {
+      this.expect(types$1.comma);
+      if (this.afterTrailingComma(types$1.braceR)) {
+        break;
+      }
+    } else {
+      first = false;
+    }
+    var attr = this.parseImportAttribute();
+    var keyName = attr.key.type === "Identifier" ? attr.key.name : attr.key.value;
+    if (hasOwn(attributeKeys, keyName)) {
+      this.raiseRecoverable(attr.key.start, "Duplicate attribute key '" + keyName + "'");
+    }
+    attributeKeys[keyName] = true;
+    nodes.push(attr);
+  }
+  return nodes;
+};
+pp$8.parseImportAttribute = function() {
+  var node = this.startNode();
+  node.key = this.type === types$1.string ? this.parseExprAtom() : this.parseIdent(this.options.allowReserved !== "never");
+  this.expect(types$1.colon);
+  if (this.type !== types$1.string) {
+    this.unexpected();
+  }
+  node.value = this.parseExprAtom();
+  return this.finishNode(node, "ImportAttribute");
+};
+pp$8.parseModuleExportName = function() {
+  if (this.options.ecmaVersion >= 13 && this.type === types$1.string) {
+    var stringLiteral = this.parseLiteral(this.value);
+    if (loneSurrogate.test(stringLiteral.value)) {
+      this.raise(stringLiteral.start, "An export name cannot include a lone surrogate.");
+    }
+    return stringLiteral;
+  }
+  return this.parseIdent(true);
+};
+pp$8.adaptDirectivePrologue = function(statements) {
+  for (var i = 0; i < statements.length && this.isDirectiveCandidate(statements[i]); ++i) {
+    statements[i].directive = statements[i].expression.raw.slice(1, -1);
+  }
+};
+pp$8.isDirectiveCandidate = function(statement) {
+  return this.options.ecmaVersion >= 5 && statement.type === "ExpressionStatement" && statement.expression.type === "Literal" && typeof statement.expression.value === "string" && // Reject parenthesized strings.
+  (this.input[statement.start] === '"' || this.input[statement.start] === "'");
+};
+var pp$7 = Parser.prototype;
+pp$7.toAssignable = function(node, isBinding, refDestructuringErrors) {
+  if (this.options.ecmaVersion >= 6 && node) {
+    switch (node.type) {
+      case "Identifier":
+        if (this.inAsync && node.name === "await") {
+          this.raise(node.start, "Cannot use 'await' as identifier inside an async function");
+        }
+        break;
+      case "ObjectPattern":
+      case "ArrayPattern":
+      case "AssignmentPattern":
+      case "RestElement":
+        break;
+      case "ObjectExpression":
+        node.type = "ObjectPattern";
+        if (refDestructuringErrors) {
+          this.checkPatternErrors(refDestructuringErrors, true);
+        }
+        for (var i = 0, list = node.properties; i < list.length; i += 1) {
+          var prop = list[i];
+          this.toAssignable(prop, isBinding);
+          if (prop.type === "RestElement" && (prop.argument.type === "ArrayPattern" || prop.argument.type === "ObjectPattern")) {
+            this.raise(prop.argument.start, "Unexpected token");
+          }
+        }
+        break;
+      case "Property":
+        if (node.kind !== "init") {
+          this.raise(node.key.start, "Object pattern can't contain getter or setter");
+        }
+        this.toAssignable(node.value, isBinding);
+        break;
+      case "ArrayExpression":
+        node.type = "ArrayPattern";
+        if (refDestructuringErrors) {
+          this.checkPatternErrors(refDestructuringErrors, true);
+        }
+        this.toAssignableList(node.elements, isBinding);
+        break;
+      case "SpreadElement":
+        node.type = "RestElement";
+        this.toAssignable(node.argument, isBinding);
+        if (node.argument.type === "AssignmentPattern") {
+          this.raise(node.argument.start, "Rest elements cannot have a default value");
+        }
+        break;
+      case "AssignmentExpression":
+        if (node.operator !== "=") {
+          this.raise(node.left.end, "Only '=' operator can be used for specifying default value.");
+        }
+        node.type = "AssignmentPattern";
+        delete node.operator;
+        this.toAssignable(node.left, isBinding);
+        break;
+      case "ParenthesizedExpression":
+        this.toAssignable(node.expression, isBinding, refDestructuringErrors);
+        break;
+      case "ChainExpression":
+        this.raiseRecoverable(node.start, "Optional chaining cannot appear in left-hand side");
+        break;
+      case "MemberExpression":
+        if (!isBinding) {
+          break;
+        }
+      default:
+        this.raise(node.start, "Assigning to rvalue");
+    }
+  } else if (refDestructuringErrors) {
+    this.checkPatternErrors(refDestructuringErrors, true);
+  }
+  return node;
+};
+pp$7.toAssignableList = function(exprList, isBinding) {
+  var end = exprList.length;
+  for (var i = 0; i < end; i++) {
+    var elt = exprList[i];
+    if (elt) {
+      this.toAssignable(elt, isBinding);
+    }
+  }
+  if (end) {
+    var last = exprList[end - 1];
+    if (this.options.ecmaVersion === 6 && isBinding && last && last.type === "RestElement" && last.argument.type !== "Identifier") {
+      this.unexpected(last.argument.start);
+    }
+  }
+  return exprList;
+};
+pp$7.parseSpread = function(refDestructuringErrors) {
+  var node = this.startNode();
+  this.next();
+  node.argument = this.parseMaybeAssign(false, refDestructuringErrors);
+  return this.finishNode(node, "SpreadElement");
+};
+pp$7.parseRestBinding = function() {
+  var node = this.startNode();
+  this.next();
+  if (this.options.ecmaVersion === 6 && this.type !== types$1.name) {
+    this.unexpected();
+  }
+  node.argument = this.parseBindingAtom();
+  return this.finishNode(node, "RestElement");
+};
+pp$7.parseBindingAtom = function() {
+  if (this.options.ecmaVersion >= 6) {
+    switch (this.type) {
+      case types$1.bracketL:
+        var node = this.startNode();
+        this.next();
+        node.elements = this.parseBindingList(types$1.bracketR, true, true);
+        return this.finishNode(node, "ArrayPattern");
+      case types$1.braceL:
+        return this.parseObj(true);
+    }
+  }
+  return this.parseIdent();
+};
+pp$7.parseBindingList = function(close, allowEmpty, allowTrailingComma, allowModifiers) {
+  var elts = [], first = true;
+  while (!this.eat(close)) {
+    if (first) {
+      first = false;
+    } else {
+      this.expect(types$1.comma);
+    }
+    if (allowEmpty && this.type === types$1.comma) {
+      elts.push(null);
+    } else if (allowTrailingComma && this.afterTrailingComma(close)) {
+      break;
+    } else if (this.type === types$1.ellipsis) {
+      var rest = this.parseRestBinding();
+      this.parseBindingListItem(rest);
+      elts.push(rest);
+      if (this.type === types$1.comma) {
+        this.raiseRecoverable(this.start, "Comma is not permitted after the rest element");
+      }
+      this.expect(close);
+      break;
+    } else {
+      elts.push(this.parseAssignableListItem(allowModifiers));
+    }
+  }
+  return elts;
+};
+pp$7.parseAssignableListItem = function(allowModifiers) {
+  var elem = this.parseMaybeDefault(this.start, this.startLoc);
+  this.parseBindingListItem(elem);
+  return elem;
+};
+pp$7.parseBindingListItem = function(param) {
+  return param;
+};
+pp$7.parseMaybeDefault = function(startPos, startLoc, left) {
+  left = left || this.parseBindingAtom();
+  if (this.options.ecmaVersion < 6 || !this.eat(types$1.eq)) {
+    return left;
+  }
+  var node = this.startNodeAt(startPos, startLoc);
+  node.left = left;
+  node.right = this.parseMaybeAssign();
+  return this.finishNode(node, "AssignmentPattern");
+};
+pp$7.checkLValSimple = function(expr, bindingType, checkClashes) {
+  if (bindingType === void 0) bindingType = BIND_NONE;
+  var isBind = bindingType !== BIND_NONE;
+  switch (expr.type) {
+    case "Identifier":
+      if (this.strict && this.reservedWordsStrictBind.test(expr.name)) {
+        this.raiseRecoverable(expr.start, (isBind ? "Binding " : "Assigning to ") + expr.name + " in strict mode");
+      }
+      if (isBind) {
+        if (bindingType === BIND_LEXICAL && expr.name === "let") {
+          this.raiseRecoverable(expr.start, "let is disallowed as a lexically bound name");
+        }
+        if (checkClashes) {
+          if (hasOwn(checkClashes, expr.name)) {
+            this.raiseRecoverable(expr.start, "Argument name clash");
+          }
+          checkClashes[expr.name] = true;
+        }
+        if (bindingType !== BIND_OUTSIDE) {
+          this.declareName(expr.name, bindingType, expr.start);
+        }
+      }
+      break;
+    case "ChainExpression":
+      this.raiseRecoverable(expr.start, "Optional chaining cannot appear in left-hand side");
+      break;
+    case "MemberExpression":
+      if (isBind) {
+        this.raiseRecoverable(expr.start, "Binding member expression");
+      }
+      break;
+    case "ParenthesizedExpression":
+      if (isBind) {
+        this.raiseRecoverable(expr.start, "Binding parenthesized expression");
+      }
+      return this.checkLValSimple(expr.expression, bindingType, checkClashes);
+    default:
+      this.raise(expr.start, (isBind ? "Binding" : "Assigning to") + " rvalue");
+  }
+};
+pp$7.checkLValPattern = function(expr, bindingType, checkClashes) {
+  if (bindingType === void 0) bindingType = BIND_NONE;
+  switch (expr.type) {
+    case "ObjectPattern":
+      for (var i = 0, list = expr.properties; i < list.length; i += 1) {
+        var prop = list[i];
+        this.checkLValInnerPattern(prop, bindingType, checkClashes);
+      }
+      break;
+    case "ArrayPattern":
+      for (var i$1 = 0, list$1 = expr.elements; i$1 < list$1.length; i$1 += 1) {
+        var elem = list$1[i$1];
+        if (elem) {
+          this.checkLValInnerPattern(elem, bindingType, checkClashes);
+        }
+      }
+      break;
+    default:
+      this.checkLValSimple(expr, bindingType, checkClashes);
+  }
+};
+pp$7.checkLValInnerPattern = function(expr, bindingType, checkClashes) {
+  if (bindingType === void 0) bindingType = BIND_NONE;
+  switch (expr.type) {
+    case "Property":
+      this.checkLValInnerPattern(expr.value, bindingType, checkClashes);
+      break;
+    case "AssignmentPattern":
+      this.checkLValPattern(expr.left, bindingType, checkClashes);
+      break;
+    case "RestElement":
+      this.checkLValPattern(expr.argument, bindingType, checkClashes);
+      break;
+    default:
+      this.checkLValPattern(expr, bindingType, checkClashes);
+  }
+};
+var TokContext = function TokContext2(token, isExpr, preserveSpace, override, generator) {
+  this.token = token;
+  this.isExpr = !!isExpr;
+  this.preserveSpace = !!preserveSpace;
+  this.override = override;
+  this.generator = !!generator;
+};
+var types = {
+  b_stat: new TokContext("{", false),
+  b_expr: new TokContext("{", true),
+  b_tmpl: new TokContext("${", false),
+  p_stat: new TokContext("(", false),
+  p_expr: new TokContext("(", true),
+  q_tmpl: new TokContext("`", true, true, function(p) {
+    return p.tryReadTemplateToken();
+  }),
+  f_stat: new TokContext("function", false),
+  f_expr: new TokContext("function", true),
+  f_expr_gen: new TokContext("function", true, false, null, true),
+  f_gen: new TokContext("function", false, false, null, true)
+};
+var pp$6 = Parser.prototype;
+pp$6.initialContext = function() {
+  return [types.b_stat];
+};
+pp$6.curContext = function() {
+  return this.context[this.context.length - 1];
+};
+pp$6.braceIsBlock = function(prevType) {
+  var parent = this.curContext();
+  if (parent === types.f_expr || parent === types.f_stat) {
+    return true;
+  }
+  if (prevType === types$1.colon && (parent === types.b_stat || parent === types.b_expr)) {
+    return !parent.isExpr;
+  }
+  if (prevType === types$1._return || prevType === types$1.name && this.exprAllowed) {
+    return lineBreak.test(this.input.slice(this.lastTokEnd, this.start));
+  }
+  if (prevType === types$1._else || prevType === types$1.semi || prevType === types$1.eof || prevType === types$1.parenR || prevType === types$1.arrow) {
+    return true;
+  }
+  if (prevType === types$1.braceL) {
+    return parent === types.b_stat;
+  }
+  if (prevType === types$1._var || prevType === types$1._const || prevType === types$1.name) {
+    return false;
+  }
+  return !this.exprAllowed;
+};
+pp$6.inGeneratorContext = function() {
+  for (var i = this.context.length - 1; i >= 1; i--) {
+    var context = this.context[i];
+    if (context.token === "function") {
+      return context.generator;
+    }
+  }
+  return false;
+};
+pp$6.updateContext = function(prevType) {
+  var update, type = this.type;
+  if (type.keyword && prevType === types$1.dot) {
+    this.exprAllowed = false;
+  } else if (update = type.updateContext) {
+    update.call(this, prevType);
+  } else {
+    this.exprAllowed = type.beforeExpr;
+  }
+};
+pp$6.overrideContext = function(tokenCtx) {
+  if (this.curContext() !== tokenCtx) {
+    this.context[this.context.length - 1] = tokenCtx;
+  }
+};
+types$1.parenR.updateContext = types$1.braceR.updateContext = function() {
+  if (this.context.length === 1) {
+    this.exprAllowed = true;
+    return;
+  }
+  var out = this.context.pop();
+  if (out === types.b_stat && this.curContext().token === "function") {
+    out = this.context.pop();
+  }
+  this.exprAllowed = !out.isExpr;
+};
+types$1.braceL.updateContext = function(prevType) {
+  this.context.push(this.braceIsBlock(prevType) ? types.b_stat : types.b_expr);
+  this.exprAllowed = true;
+};
+types$1.dollarBraceL.updateContext = function() {
+  this.context.push(types.b_tmpl);
+  this.exprAllowed = true;
+};
+types$1.parenL.updateContext = function(prevType) {
+  var statementParens = prevType === types$1._if || prevType === types$1._for || prevType === types$1._with || prevType === types$1._while;
+  this.context.push(statementParens ? types.p_stat : types.p_expr);
+  this.exprAllowed = true;
+};
+types$1.incDec.updateContext = function() {
+};
+types$1._function.updateContext = types$1._class.updateContext = function(prevType) {
+  if (prevType.beforeExpr && prevType !== types$1._else && !(prevType === types$1.semi && this.curContext() !== types.p_stat) && !(prevType === types$1._return && lineBreak.test(this.input.slice(this.lastTokEnd, this.start))) && !((prevType === types$1.colon || prevType === types$1.braceL) && this.curContext() === types.b_stat)) {
+    this.context.push(types.f_expr);
+  } else {
+    this.context.push(types.f_stat);
+  }
+  this.exprAllowed = false;
+};
+types$1.colon.updateContext = function() {
+  if (this.curContext().token === "function") {
+    this.context.pop();
+  }
+  this.exprAllowed = true;
+};
+types$1.backQuote.updateContext = function() {
+  if (this.curContext() === types.q_tmpl) {
+    this.context.pop();
+  } else {
+    this.context.push(types.q_tmpl);
+  }
+  this.exprAllowed = false;
+};
+types$1.star.updateContext = function(prevType) {
+  if (prevType === types$1._function) {
+    var index = this.context.length - 1;
+    if (this.context[index] === types.f_expr) {
+      this.context[index] = types.f_expr_gen;
+    } else {
+      this.context[index] = types.f_gen;
+    }
+  }
+  this.exprAllowed = true;
+};
+types$1.name.updateContext = function(prevType) {
+  var allowed = false;
+  if (this.options.ecmaVersion >= 6 && prevType !== types$1.dot) {
+    if (this.value === "of" && !this.exprAllowed || this.value === "yield" && this.inGeneratorContext()) {
+      allowed = true;
+    }
+  }
+  this.exprAllowed = allowed;
+};
+var pp$5 = Parser.prototype;
+pp$5.checkPropClash = function(prop, propHash, refDestructuringErrors) {
+  if (this.options.ecmaVersion >= 9 && prop.type === "SpreadElement") {
+    return;
+  }
+  if (this.options.ecmaVersion >= 6 && (prop.computed || prop.method || prop.shorthand)) {
+    return;
+  }
+  var key = prop.key;
+  var name;
+  switch (key.type) {
+    case "Identifier":
+      name = key.name;
+      break;
+    case "Literal":
+      name = String(key.value);
+      break;
+    default:
+      return;
+  }
+  var kind = prop.kind;
+  if (this.options.ecmaVersion >= 6) {
+    if (name === "__proto__" && kind === "init") {
+      if (propHash.proto) {
+        if (refDestructuringErrors) {
+          if (refDestructuringErrors.doubleProto < 0) {
+            refDestructuringErrors.doubleProto = key.start;
+          }
+        } else {
+          this.raiseRecoverable(key.start, "Redefinition of __proto__ property");
+        }
+      }
+      propHash.proto = true;
+    }
+    return;
+  }
+  name = "$" + name;
+  var other = propHash[name];
+  if (other) {
+    var redefinition;
+    if (kind === "init") {
+      redefinition = this.strict && other.init || other.get || other.set;
+    } else {
+      redefinition = other.init || other[kind];
+    }
+    if (redefinition) {
+      this.raiseRecoverable(key.start, "Redefinition of property");
+    }
+  } else {
+    other = propHash[name] = {
+      init: false,
+      get: false,
+      set: false
+    };
+  }
+  other[kind] = true;
+};
+pp$5.parseExpression = function(forInit, refDestructuringErrors) {
+  var startPos = this.start, startLoc = this.startLoc;
+  var expr = this.parseMaybeAssign(forInit, refDestructuringErrors);
+  if (this.type === types$1.comma) {
+    var node = this.startNodeAt(startPos, startLoc);
+    node.expressions = [expr];
+    while (this.eat(types$1.comma)) {
+      node.expressions.push(this.parseMaybeAssign(forInit, refDestructuringErrors));
+    }
+    return this.finishNode(node, "SequenceExpression");
+  }
+  return expr;
+};
+pp$5.parseMaybeAssign = function(forInit, refDestructuringErrors, afterLeftParse) {
+  if (this.isContextual("yield")) {
+    if (this.inGenerator) {
+      return this.parseYield(forInit);
+    } else {
+      this.exprAllowed = false;
+    }
+  }
+  var ownDestructuringErrors = false, oldParenAssign = -1, oldTrailingComma = -1, oldDoubleProto = -1;
+  if (refDestructuringErrors) {
+    oldParenAssign = refDestructuringErrors.parenthesizedAssign;
+    oldTrailingComma = refDestructuringErrors.trailingComma;
+    oldDoubleProto = refDestructuringErrors.doubleProto;
+    refDestructuringErrors.parenthesizedAssign = refDestructuringErrors.trailingComma = -1;
+  } else {
+    refDestructuringErrors = new DestructuringErrors();
+    ownDestructuringErrors = true;
+  }
+  var startPos = this.start, startLoc = this.startLoc;
+  if (this.type === types$1.parenL || this.type === types$1.name) {
+    this.potentialArrowAt = this.start;
+    this.potentialArrowInForAwait = forInit === "await";
+  }
+  var left = this.parseMaybeConditional(forInit, refDestructuringErrors);
+  if (afterLeftParse) {
+    left = afterLeftParse.call(this, left, startPos, startLoc);
+  }
+  if (this.type.isAssign) {
+    var node = this.startNodeAt(startPos, startLoc);
+    node.operator = this.value;
+    if (this.type === types$1.eq) {
+      left = this.toAssignable(left, false, refDestructuringErrors);
+    }
+    if (!ownDestructuringErrors) {
+      refDestructuringErrors.parenthesizedAssign = refDestructuringErrors.trailingComma = refDestructuringErrors.doubleProto = -1;
+    }
+    if (refDestructuringErrors.shorthandAssign >= left.start) {
+      refDestructuringErrors.shorthandAssign = -1;
+    }
+    if (this.type === types$1.eq) {
+      this.checkLValPattern(left);
+    } else {
+      this.checkLValSimple(left);
+    }
+    node.left = left;
+    this.next();
+    node.right = this.parseMaybeAssign(forInit);
+    if (oldDoubleProto > -1) {
+      refDestructuringErrors.doubleProto = oldDoubleProto;
+    }
+    return this.finishNode(node, "AssignmentExpression");
+  } else {
+    if (ownDestructuringErrors) {
+      this.checkExpressionErrors(refDestructuringErrors, true);
+    }
+  }
+  if (oldParenAssign > -1) {
+    refDestructuringErrors.parenthesizedAssign = oldParenAssign;
+  }
+  if (oldTrailingComma > -1) {
+    refDestructuringErrors.trailingComma = oldTrailingComma;
+  }
+  return left;
+};
+pp$5.parseMaybeConditional = function(forInit, refDestructuringErrors) {
+  var startPos = this.start, startLoc = this.startLoc;
+  var expr = this.parseExprOps(forInit, refDestructuringErrors);
+  if (this.checkExpressionErrors(refDestructuringErrors)) {
+    return expr;
+  }
+  if (this.eat(types$1.question)) {
+    var node = this.startNodeAt(startPos, startLoc);
+    node.test = expr;
+    node.consequent = this.parseMaybeAssign();
+    this.expect(types$1.colon);
+    node.alternate = this.parseMaybeAssign(forInit);
+    return this.finishNode(node, "ConditionalExpression");
+  }
+  return expr;
+};
+pp$5.parseExprOps = function(forInit, refDestructuringErrors) {
+  var startPos = this.start, startLoc = this.startLoc;
+  var expr = this.parseMaybeUnary(refDestructuringErrors, false, false, forInit);
+  if (this.checkExpressionErrors(refDestructuringErrors)) {
+    return expr;
+  }
+  return expr.start === startPos && expr.type === "ArrowFunctionExpression" ? expr : this.parseExprOp(expr, startPos, startLoc, -1, forInit);
+};
+pp$5.parseExprOp = function(left, leftStartPos, leftStartLoc, minPrec, forInit) {
+  var prec = this.type.binop;
+  if (prec != null && (!forInit || this.type !== types$1._in)) {
+    if (prec > minPrec) {
+      var logical = this.type === types$1.logicalOR || this.type === types$1.logicalAND;
+      var coalesce = this.type === types$1.coalesce;
+      if (coalesce) {
+        prec = types$1.logicalAND.binop;
+      }
+      var op = this.value;
+      this.next();
+      var startPos = this.start, startLoc = this.startLoc;
+      var right = this.parseExprOp(this.parseMaybeUnary(null, false, false, forInit), startPos, startLoc, prec, forInit);
+      var node = this.buildBinary(leftStartPos, leftStartLoc, left, right, op, logical || coalesce);
+      if (logical && this.type === types$1.coalesce || coalesce && (this.type === types$1.logicalOR || this.type === types$1.logicalAND)) {
+        this.raiseRecoverable(this.start, "Logical expressions and coalesce expressions cannot be mixed. Wrap either by parentheses");
+      }
+      return this.parseExprOp(node, leftStartPos, leftStartLoc, minPrec, forInit);
+    }
+  }
+  return left;
+};
+pp$5.buildBinary = function(startPos, startLoc, left, right, op, logical) {
+  if (right.type === "PrivateIdentifier") {
+    this.raise(right.start, "Private identifier can only be left side of binary expression");
+  }
+  var node = this.startNodeAt(startPos, startLoc);
+  node.left = left;
+  node.operator = op;
+  node.right = right;
+  return this.finishNode(node, logical ? "LogicalExpression" : "BinaryExpression");
+};
+pp$5.parseMaybeUnary = function(refDestructuringErrors, sawUnary, incDec, forInit) {
+  var startPos = this.start, startLoc = this.startLoc, expr;
+  if (this.isContextual("await") && this.canAwait) {
+    expr = this.parseAwait(forInit);
+    sawUnary = true;
+  } else if (this.type.prefix) {
+    var node = this.startNode(), update = this.type === types$1.incDec;
+    node.operator = this.value;
+    node.prefix = true;
+    this.next();
+    node.argument = this.parseMaybeUnary(null, true, update, forInit);
+    this.checkExpressionErrors(refDestructuringErrors, true);
+    if (update) {
+      this.checkLValSimple(node.argument);
+    } else if (this.strict && node.operator === "delete" && isLocalVariableAccess(node.argument)) {
+      this.raiseRecoverable(node.start, "Deleting local variable in strict mode");
+    } else if (node.operator === "delete" && isPrivateFieldAccess(node.argument)) {
+      this.raiseRecoverable(node.start, "Private fields can not be deleted");
+    } else {
+      sawUnary = true;
+    }
+    expr = this.finishNode(node, update ? "UpdateExpression" : "UnaryExpression");
+  } else if (!sawUnary && this.type === types$1.privateId) {
+    if ((forInit || this.privateNameStack.length === 0) && this.options.checkPrivateFields) {
+      this.unexpected();
+    }
+    expr = this.parsePrivateIdent();
+    if (this.type !== types$1._in) {
+      this.unexpected();
+    }
+  } else {
+    expr = this.parseExprSubscripts(refDestructuringErrors, forInit);
+    if (this.checkExpressionErrors(refDestructuringErrors)) {
+      return expr;
+    }
+    while (this.type.postfix && !this.canInsertSemicolon()) {
+      var node$1 = this.startNodeAt(startPos, startLoc);
+      node$1.operator = this.value;
+      node$1.prefix = false;
+      node$1.argument = expr;
+      this.checkLValSimple(expr);
+      this.next();
+      expr = this.finishNode(node$1, "UpdateExpression");
+    }
+  }
+  if (!incDec && this.eat(types$1.starstar)) {
+    if (sawUnary) {
+      this.unexpected(this.lastTokStart);
+    } else {
+      return this.buildBinary(startPos, startLoc, expr, this.parseMaybeUnary(null, false, false, forInit), "**", false);
+    }
+  } else {
+    return expr;
+  }
+};
+function isLocalVariableAccess(node) {
+  return node.type === "Identifier" || node.type === "ParenthesizedExpression" && isLocalVariableAccess(node.expression);
+}
+function isPrivateFieldAccess(node) {
+  return node.type === "MemberExpression" && node.property.type === "PrivateIdentifier" || node.type === "ChainExpression" && isPrivateFieldAccess(node.expression) || node.type === "ParenthesizedExpression" && isPrivateFieldAccess(node.expression);
+}
+pp$5.parseExprSubscripts = function(refDestructuringErrors, forInit) {
+  var startPos = this.start, startLoc = this.startLoc;
+  var expr = this.parseExprAtom(refDestructuringErrors, forInit);
+  if (expr.type === "ArrowFunctionExpression" && this.input.slice(this.lastTokStart, this.lastTokEnd) !== ")") {
+    return expr;
+  }
+  var result = this.parseSubscripts(expr, startPos, startLoc, false, forInit);
+  if (refDestructuringErrors && result.type === "MemberExpression") {
+    if (refDestructuringErrors.parenthesizedAssign >= result.start) {
+      refDestructuringErrors.parenthesizedAssign = -1;
+    }
+    if (refDestructuringErrors.parenthesizedBind >= result.start) {
+      refDestructuringErrors.parenthesizedBind = -1;
+    }
+    if (refDestructuringErrors.trailingComma >= result.start) {
+      refDestructuringErrors.trailingComma = -1;
+    }
+  }
+  return result;
+};
+pp$5.parseSubscripts = function(base, startPos, startLoc, noCalls, forInit) {
+  var maybeAsyncArrow = this.options.ecmaVersion >= 8 && base.type === "Identifier" && base.name === "async" && this.lastTokEnd === base.end && !this.canInsertSemicolon() && base.end - base.start === 5 && this.potentialArrowAt === base.start;
+  var optionalChained = false;
+  while (true) {
+    var element = this.parseSubscript(base, startPos, startLoc, noCalls, maybeAsyncArrow, optionalChained, forInit);
+    if (element.optional) {
+      optionalChained = true;
+    }
+    if (element === base || element.type === "ArrowFunctionExpression") {
+      if (optionalChained) {
+        var chainNode = this.startNodeAt(startPos, startLoc);
+        chainNode.expression = element;
+        element = this.finishNode(chainNode, "ChainExpression");
+      }
+      return element;
+    }
+    base = element;
+  }
+};
+pp$5.shouldParseAsyncArrow = function() {
+  return !this.canInsertSemicolon() && this.eat(types$1.arrow);
+};
+pp$5.parseSubscriptAsyncArrow = function(startPos, startLoc, exprList, forInit) {
+  return this.parseArrowExpression(this.startNodeAt(startPos, startLoc), exprList, true, forInit);
+};
+pp$5.parseSubscript = function(base, startPos, startLoc, noCalls, maybeAsyncArrow, optionalChained, forInit) {
+  var optionalSupported = this.options.ecmaVersion >= 11;
+  var optional2 = optionalSupported && this.eat(types$1.questionDot);
+  if (noCalls && optional2) {
+    this.raise(this.lastTokStart, "Optional chaining cannot appear in the callee of new expressions");
+  }
+  var computed = this.eat(types$1.bracketL);
+  if (computed || optional2 && this.type !== types$1.parenL && this.type !== types$1.backQuote || this.eat(types$1.dot)) {
+    var node = this.startNodeAt(startPos, startLoc);
+    node.object = base;
+    if (computed) {
+      node.property = this.parseExpression();
+      this.expect(types$1.bracketR);
+    } else if (this.type === types$1.privateId && base.type !== "Super") {
+      node.property = this.parsePrivateIdent();
+    } else {
+      node.property = this.parseIdent(this.options.allowReserved !== "never");
+    }
+    node.computed = !!computed;
+    if (optionalSupported) {
+      node.optional = optional2;
+    }
+    base = this.finishNode(node, "MemberExpression");
+  } else if (!noCalls && this.eat(types$1.parenL)) {
+    var refDestructuringErrors = new DestructuringErrors(), oldYieldPos = this.yieldPos, oldAwaitPos = this.awaitPos, oldAwaitIdentPos = this.awaitIdentPos;
+    this.yieldPos = 0;
+    this.awaitPos = 0;
+    this.awaitIdentPos = 0;
+    var exprList = this.parseExprList(types$1.parenR, this.options.ecmaVersion >= 8, false, refDestructuringErrors);
+    if (maybeAsyncArrow && !optional2 && this.shouldParseAsyncArrow()) {
+      this.checkPatternErrors(refDestructuringErrors, false);
+      this.checkYieldAwaitInDefaultParams();
+      if (this.awaitIdentPos > 0) {
+        this.raise(this.awaitIdentPos, "Cannot use 'await' as identifier inside an async function");
+      }
+      this.yieldPos = oldYieldPos;
+      this.awaitPos = oldAwaitPos;
+      this.awaitIdentPos = oldAwaitIdentPos;
+      return this.parseSubscriptAsyncArrow(startPos, startLoc, exprList, forInit);
+    }
+    this.checkExpressionErrors(refDestructuringErrors, true);
+    this.yieldPos = oldYieldPos || this.yieldPos;
+    this.awaitPos = oldAwaitPos || this.awaitPos;
+    this.awaitIdentPos = oldAwaitIdentPos || this.awaitIdentPos;
+    var node$1 = this.startNodeAt(startPos, startLoc);
+    node$1.callee = base;
+    node$1.arguments = exprList;
+    if (optionalSupported) {
+      node$1.optional = optional2;
+    }
+    base = this.finishNode(node$1, "CallExpression");
+  } else if (this.type === types$1.backQuote) {
+    if (optional2 || optionalChained) {
+      this.raise(this.start, "Optional chaining cannot appear in the tag of tagged template expressions");
+    }
+    var node$2 = this.startNodeAt(startPos, startLoc);
+    node$2.tag = base;
+    node$2.quasi = this.parseTemplate({ isTagged: true });
+    base = this.finishNode(node$2, "TaggedTemplateExpression");
+  }
+  return base;
+};
+pp$5.parseExprAtom = function(refDestructuringErrors, forInit, forNew) {
+  if (this.type === types$1.slash) {
+    this.readRegexp();
+  }
+  var node, canBeArrow = this.potentialArrowAt === this.start;
+  switch (this.type) {
+    case types$1._super:
+      if (!this.allowSuper) {
+        this.raise(this.start, "'super' keyword outside a method");
+      }
+      node = this.startNode();
+      this.next();
+      if (this.type === types$1.parenL && !this.allowDirectSuper) {
+        this.raise(node.start, "super() call outside constructor of a subclass");
+      }
+      if (this.type !== types$1.dot && this.type !== types$1.bracketL && this.type !== types$1.parenL) {
+        this.unexpected();
+      }
+      return this.finishNode(node, "Super");
+    case types$1._this:
+      node = this.startNode();
+      this.next();
+      return this.finishNode(node, "ThisExpression");
+    case types$1.name:
+      var startPos = this.start, startLoc = this.startLoc, containsEsc = this.containsEsc;
+      var id = this.parseIdent(false);
+      if (this.options.ecmaVersion >= 8 && !containsEsc && id.name === "async" && !this.canInsertSemicolon() && this.eat(types$1._function)) {
+        this.overrideContext(types.f_expr);
+        return this.parseFunction(this.startNodeAt(startPos, startLoc), 0, false, true, forInit);
+      }
+      if (canBeArrow && !this.canInsertSemicolon()) {
+        if (this.eat(types$1.arrow)) {
+          return this.parseArrowExpression(this.startNodeAt(startPos, startLoc), [id], false, forInit);
+        }
+        if (this.options.ecmaVersion >= 8 && id.name === "async" && this.type === types$1.name && !containsEsc && (!this.potentialArrowInForAwait || this.value !== "of" || this.containsEsc)) {
+          id = this.parseIdent(false);
+          if (this.canInsertSemicolon() || !this.eat(types$1.arrow)) {
+            this.unexpected();
+          }
+          return this.parseArrowExpression(this.startNodeAt(startPos, startLoc), [id], true, forInit);
+        }
+      }
+      return id;
+    case types$1.regexp:
+      var value = this.value;
+      node = this.parseLiteral(value.value);
+      node.regex = { pattern: value.pattern, flags: value.flags };
+      return node;
+    case types$1.num:
+    case types$1.string:
+      return this.parseLiteral(this.value);
+    case types$1._null:
+    case types$1._true:
+    case types$1._false:
+      node = this.startNode();
+      node.value = this.type === types$1._null ? null : this.type === types$1._true;
+      node.raw = this.type.keyword;
+      this.next();
+      return this.finishNode(node, "Literal");
+    case types$1.parenL:
+      var start = this.start, expr = this.parseParenAndDistinguishExpression(canBeArrow, forInit);
+      if (refDestructuringErrors) {
+        if (refDestructuringErrors.parenthesizedAssign < 0 && !this.isSimpleAssignTarget(expr)) {
+          refDestructuringErrors.parenthesizedAssign = start;
+        }
+        if (refDestructuringErrors.parenthesizedBind < 0) {
+          refDestructuringErrors.parenthesizedBind = start;
+        }
+      }
+      return expr;
+    case types$1.bracketL:
+      node = this.startNode();
+      this.next();
+      node.elements = this.parseExprList(types$1.bracketR, true, true, refDestructuringErrors);
+      return this.finishNode(node, "ArrayExpression");
+    case types$1.braceL:
+      this.overrideContext(types.b_expr);
+      return this.parseObj(false, refDestructuringErrors);
+    case types$1._function:
+      node = this.startNode();
+      this.next();
+      return this.parseFunction(node, 0);
+    case types$1._class:
+      return this.parseClass(this.startNode(), false);
+    case types$1._new:
+      return this.parseNew();
+    case types$1.backQuote:
+      return this.parseTemplate();
+    case types$1._import:
+      if (this.options.ecmaVersion >= 11) {
+        return this.parseExprImport(forNew);
+      } else {
+        return this.unexpected();
+      }
+    default:
+      return this.parseExprAtomDefault();
+  }
+};
+pp$5.parseExprAtomDefault = function() {
+  this.unexpected();
+};
+pp$5.parseExprImport = function(forNew) {
+  var node = this.startNode();
+  if (this.containsEsc) {
+    this.raiseRecoverable(this.start, "Escape sequence in keyword import");
+  }
+  this.next();
+  if (this.type === types$1.parenL && !forNew) {
+    return this.parseDynamicImport(node);
+  } else if (this.type === types$1.dot) {
+    var meta = this.startNodeAt(node.start, node.loc && node.loc.start);
+    meta.name = "import";
+    node.meta = this.finishNode(meta, "Identifier");
+    return this.parseImportMeta(node);
+  } else {
+    this.unexpected();
+  }
+};
+pp$5.parseDynamicImport = function(node) {
+  this.next();
+  node.source = this.parseMaybeAssign();
+  if (this.options.ecmaVersion >= 16) {
+    if (!this.eat(types$1.parenR)) {
+      this.expect(types$1.comma);
+      if (!this.afterTrailingComma(types$1.parenR)) {
+        node.options = this.parseMaybeAssign();
+        if (!this.eat(types$1.parenR)) {
+          this.expect(types$1.comma);
+          if (!this.afterTrailingComma(types$1.parenR)) {
+            this.unexpected();
+          }
+        }
+      } else {
+        node.options = null;
+      }
+    } else {
+      node.options = null;
+    }
+  } else {
+    if (!this.eat(types$1.parenR)) {
+      var errorPos = this.start;
+      if (this.eat(types$1.comma) && this.eat(types$1.parenR)) {
+        this.raiseRecoverable(errorPos, "Trailing comma is not allowed in import()");
+      } else {
+        this.unexpected(errorPos);
+      }
+    }
+  }
+  return this.finishNode(node, "ImportExpression");
+};
+pp$5.parseImportMeta = function(node) {
+  this.next();
+  var containsEsc = this.containsEsc;
+  node.property = this.parseIdent(true);
+  if (node.property.name !== "meta") {
+    this.raiseRecoverable(node.property.start, "The only valid meta property for import is 'import.meta'");
+  }
+  if (containsEsc) {
+    this.raiseRecoverable(node.start, "'import.meta' must not contain escaped characters");
+  }
+  if (this.options.sourceType !== "module" && !this.options.allowImportExportEverywhere) {
+    this.raiseRecoverable(node.start, "Cannot use 'import.meta' outside a module");
+  }
+  return this.finishNode(node, "MetaProperty");
+};
+pp$5.parseLiteral = function(value) {
+  var node = this.startNode();
+  node.value = value;
+  node.raw = this.input.slice(this.start, this.end);
+  if (node.raw.charCodeAt(node.raw.length - 1) === 110) {
+    node.bigint = node.value != null ? node.value.toString() : node.raw.slice(0, -1).replace(/_/g, "");
+  }
+  this.next();
+  return this.finishNode(node, "Literal");
+};
+pp$5.parseParenExpression = function() {
+  this.expect(types$1.parenL);
+  var val = this.parseExpression();
+  this.expect(types$1.parenR);
+  return val;
+};
+pp$5.shouldParseArrow = function(exprList) {
+  return !this.canInsertSemicolon();
+};
+pp$5.parseParenAndDistinguishExpression = function(canBeArrow, forInit) {
+  var startPos = this.start, startLoc = this.startLoc, val, allowTrailingComma = this.options.ecmaVersion >= 8;
+  if (this.options.ecmaVersion >= 6) {
+    this.next();
+    var innerStartPos = this.start, innerStartLoc = this.startLoc;
+    var exprList = [], first = true, lastIsComma = false;
+    var refDestructuringErrors = new DestructuringErrors(), oldYieldPos = this.yieldPos, oldAwaitPos = this.awaitPos, spreadStart;
+    this.yieldPos = 0;
+    this.awaitPos = 0;
+    while (this.type !== types$1.parenR) {
+      first ? first = false : this.expect(types$1.comma);
+      if (allowTrailingComma && this.afterTrailingComma(types$1.parenR, true)) {
+        lastIsComma = true;
+        break;
+      } else if (this.type === types$1.ellipsis) {
+        spreadStart = this.start;
+        exprList.push(this.parseParenItem(this.parseRestBinding()));
+        if (this.type === types$1.comma) {
+          this.raiseRecoverable(
+            this.start,
+            "Comma is not permitted after the rest element"
+          );
+        }
+        break;
+      } else {
+        exprList.push(this.parseMaybeAssign(false, refDestructuringErrors, this.parseParenItem));
+      }
+    }
+    var innerEndPos = this.lastTokEnd, innerEndLoc = this.lastTokEndLoc;
+    this.expect(types$1.parenR);
+    if (canBeArrow && this.shouldParseArrow(exprList) && this.eat(types$1.arrow)) {
+      this.checkPatternErrors(refDestructuringErrors, false);
+      this.checkYieldAwaitInDefaultParams();
+      this.yieldPos = oldYieldPos;
+      this.awaitPos = oldAwaitPos;
+      return this.parseParenArrowList(startPos, startLoc, exprList, forInit);
+    }
+    if (!exprList.length || lastIsComma) {
+      this.unexpected(this.lastTokStart);
+    }
+    if (spreadStart) {
+      this.unexpected(spreadStart);
+    }
+    this.checkExpressionErrors(refDestructuringErrors, true);
+    this.yieldPos = oldYieldPos || this.yieldPos;
+    this.awaitPos = oldAwaitPos || this.awaitPos;
+    if (exprList.length > 1) {
+      val = this.startNodeAt(innerStartPos, innerStartLoc);
+      val.expressions = exprList;
+      this.finishNodeAt(val, "SequenceExpression", innerEndPos, innerEndLoc);
+    } else {
+      val = exprList[0];
+    }
+  } else {
+    val = this.parseParenExpression();
+  }
+  if (this.options.preserveParens) {
+    var par = this.startNodeAt(startPos, startLoc);
+    par.expression = val;
+    return this.finishNode(par, "ParenthesizedExpression");
+  } else {
+    return val;
+  }
+};
+pp$5.parseParenItem = function(item) {
+  return item;
+};
+pp$5.parseParenArrowList = function(startPos, startLoc, exprList, forInit) {
+  return this.parseArrowExpression(this.startNodeAt(startPos, startLoc), exprList, false, forInit);
+};
+var empty = [];
+pp$5.parseNew = function() {
+  if (this.containsEsc) {
+    this.raiseRecoverable(this.start, "Escape sequence in keyword new");
+  }
+  var node = this.startNode();
+  this.next();
+  if (this.options.ecmaVersion >= 6 && this.type === types$1.dot) {
+    var meta = this.startNodeAt(node.start, node.loc && node.loc.start);
+    meta.name = "new";
+    node.meta = this.finishNode(meta, "Identifier");
+    this.next();
+    var containsEsc = this.containsEsc;
+    node.property = this.parseIdent(true);
+    if (node.property.name !== "target") {
+      this.raiseRecoverable(node.property.start, "The only valid meta property for new is 'new.target'");
+    }
+    if (containsEsc) {
+      this.raiseRecoverable(node.start, "'new.target' must not contain escaped characters");
+    }
+    if (!this.allowNewDotTarget) {
+      this.raiseRecoverable(node.start, "'new.target' can only be used in functions and class static block");
+    }
+    return this.finishNode(node, "MetaProperty");
+  }
+  var startPos = this.start, startLoc = this.startLoc;
+  node.callee = this.parseSubscripts(this.parseExprAtom(null, false, true), startPos, startLoc, true, false);
+  if (this.eat(types$1.parenL)) {
+    node.arguments = this.parseExprList(types$1.parenR, this.options.ecmaVersion >= 8, false);
+  } else {
+    node.arguments = empty;
+  }
+  return this.finishNode(node, "NewExpression");
+};
+pp$5.parseTemplateElement = function(ref2) {
+  var isTagged = ref2.isTagged;
+  var elem = this.startNode();
+  if (this.type === types$1.invalidTemplate) {
+    if (!isTagged) {
+      this.raiseRecoverable(this.start, "Bad escape sequence in untagged template literal");
+    }
+    elem.value = {
+      raw: this.value.replace(/\r\n?/g, "\n"),
+      cooked: null
+    };
+  } else {
+    elem.value = {
+      raw: this.input.slice(this.start, this.end).replace(/\r\n?/g, "\n"),
+      cooked: this.value
+    };
+  }
+  this.next();
+  elem.tail = this.type === types$1.backQuote;
+  return this.finishNode(elem, "TemplateElement");
+};
+pp$5.parseTemplate = function(ref2) {
+  if (ref2 === void 0) ref2 = {};
+  var isTagged = ref2.isTagged;
+  if (isTagged === void 0) isTagged = false;
+  var node = this.startNode();
+  this.next();
+  node.expressions = [];
+  var curElt = this.parseTemplateElement({ isTagged });
+  node.quasis = [curElt];
+  while (!curElt.tail) {
+    if (this.type === types$1.eof) {
+      this.raise(this.pos, "Unterminated template literal");
+    }
+    this.expect(types$1.dollarBraceL);
+    node.expressions.push(this.parseExpression());
+    this.expect(types$1.braceR);
+    node.quasis.push(curElt = this.parseTemplateElement({ isTagged }));
+  }
+  this.next();
+  return this.finishNode(node, "TemplateLiteral");
+};
+pp$5.isAsyncProp = function(prop) {
+  return !prop.computed && prop.key.type === "Identifier" && prop.key.name === "async" && (this.type === types$1.name || this.type === types$1.num || this.type === types$1.string || this.type === types$1.bracketL || this.type.keyword || this.options.ecmaVersion >= 9 && this.type === types$1.star) && !lineBreak.test(this.input.slice(this.lastTokEnd, this.start));
+};
+pp$5.parseObj = function(isPattern, refDestructuringErrors) {
+  var node = this.startNode(), first = true, propHash = {};
+  node.properties = [];
+  this.next();
+  while (!this.eat(types$1.braceR)) {
+    if (!first) {
+      this.expect(types$1.comma);
+      if (this.options.ecmaVersion >= 5 && this.afterTrailingComma(types$1.braceR)) {
+        break;
+      }
+    } else {
+      first = false;
+    }
+    var prop = this.parseProperty(isPattern, refDestructuringErrors);
+    if (!isPattern) {
+      this.checkPropClash(prop, propHash, refDestructuringErrors);
+    }
+    node.properties.push(prop);
+  }
+  return this.finishNode(node, isPattern ? "ObjectPattern" : "ObjectExpression");
+};
+pp$5.parseProperty = function(isPattern, refDestructuringErrors) {
+  var prop = this.startNode(), isGenerator, isAsync2, startPos, startLoc;
+  if (this.options.ecmaVersion >= 9 && this.eat(types$1.ellipsis)) {
+    if (isPattern) {
+      prop.argument = this.parseIdent(false);
+      if (this.type === types$1.comma) {
+        this.raiseRecoverable(this.start, "Comma is not permitted after the rest element");
+      }
+      return this.finishNode(prop, "RestElement");
+    }
+    prop.argument = this.parseMaybeAssign(false, refDestructuringErrors);
+    if (this.type === types$1.comma && refDestructuringErrors && refDestructuringErrors.trailingComma < 0) {
+      refDestructuringErrors.trailingComma = this.start;
+    }
+    return this.finishNode(prop, "SpreadElement");
+  }
+  if (this.options.ecmaVersion >= 6) {
+    prop.method = false;
+    prop.shorthand = false;
+    if (isPattern || refDestructuringErrors) {
+      startPos = this.start;
+      startLoc = this.startLoc;
+    }
+    if (!isPattern) {
+      isGenerator = this.eat(types$1.star);
+    }
+  }
+  var containsEsc = this.containsEsc;
+  this.parsePropertyName(prop);
+  if (!isPattern && !containsEsc && this.options.ecmaVersion >= 8 && !isGenerator && this.isAsyncProp(prop)) {
+    isAsync2 = true;
+    isGenerator = this.options.ecmaVersion >= 9 && this.eat(types$1.star);
+    this.parsePropertyName(prop);
+  } else {
+    isAsync2 = false;
+  }
+  this.parsePropertyValue(prop, isPattern, isGenerator, isAsync2, startPos, startLoc, refDestructuringErrors, containsEsc);
+  return this.finishNode(prop, "Property");
+};
+pp$5.parseGetterSetter = function(prop) {
+  var kind = prop.key.name;
+  this.parsePropertyName(prop);
+  prop.value = this.parseMethod(false);
+  prop.kind = kind;
+  var paramCount = prop.kind === "get" ? 0 : 1;
+  if (prop.value.params.length !== paramCount) {
+    var start = prop.value.start;
+    if (prop.kind === "get") {
+      this.raiseRecoverable(start, "getter should have no params");
+    } else {
+      this.raiseRecoverable(start, "setter should have exactly one param");
+    }
+  } else {
+    if (prop.kind === "set" && prop.value.params[0].type === "RestElement") {
+      this.raiseRecoverable(prop.value.params[0].start, "Setter cannot use rest params");
+    }
+  }
+};
+pp$5.parsePropertyValue = function(prop, isPattern, isGenerator, isAsync2, startPos, startLoc, refDestructuringErrors, containsEsc) {
+  if ((isGenerator || isAsync2) && this.type === types$1.colon) {
+    this.unexpected();
+  }
+  if (this.eat(types$1.colon)) {
+    prop.value = isPattern ? this.parseMaybeDefault(this.start, this.startLoc) : this.parseMaybeAssign(false, refDestructuringErrors);
+    prop.kind = "init";
+  } else if (this.options.ecmaVersion >= 6 && this.type === types$1.parenL) {
+    if (isPattern) {
+      this.unexpected();
+    }
+    prop.method = true;
+    prop.value = this.parseMethod(isGenerator, isAsync2);
+    prop.kind = "init";
+  } else if (!isPattern && !containsEsc && this.options.ecmaVersion >= 5 && !prop.computed && prop.key.type === "Identifier" && (prop.key.name === "get" || prop.key.name === "set") && (this.type !== types$1.comma && this.type !== types$1.braceR && this.type !== types$1.eq)) {
+    if (isGenerator || isAsync2) {
+      this.unexpected();
+    }
+    this.parseGetterSetter(prop);
+  } else if (this.options.ecmaVersion >= 6 && !prop.computed && prop.key.type === "Identifier") {
+    if (isGenerator || isAsync2) {
+      this.unexpected();
+    }
+    this.checkUnreserved(prop.key);
+    if (prop.key.name === "await" && !this.awaitIdentPos) {
+      this.awaitIdentPos = startPos;
+    }
+    if (isPattern) {
+      prop.value = this.parseMaybeDefault(startPos, startLoc, this.copyNode(prop.key));
+    } else if (this.type === types$1.eq && refDestructuringErrors) {
+      if (refDestructuringErrors.shorthandAssign < 0) {
+        refDestructuringErrors.shorthandAssign = this.start;
+      }
+      prop.value = this.parseMaybeDefault(startPos, startLoc, this.copyNode(prop.key));
+    } else {
+      prop.value = this.copyNode(prop.key);
+    }
+    prop.kind = "init";
+    prop.shorthand = true;
+  } else {
+    this.unexpected();
+  }
+};
+pp$5.parsePropertyName = function(prop) {
+  if (this.options.ecmaVersion >= 6) {
+    if (this.eat(types$1.bracketL)) {
+      prop.computed = true;
+      prop.key = this.parseMaybeAssign();
+      this.expect(types$1.bracketR);
+      return prop.key;
+    } else {
+      prop.computed = false;
+    }
+  }
+  return prop.key = this.type === types$1.num || this.type === types$1.string ? this.parseExprAtom() : this.parseIdent(this.options.allowReserved !== "never");
+};
+pp$5.initFunction = function(node) {
+  node.id = null;
+  if (this.options.ecmaVersion >= 6) {
+    node.generator = node.expression = false;
+  }
+  if (this.options.ecmaVersion >= 8) {
+    node.async = false;
+  }
+};
+pp$5.parseMethod = function(isGenerator, isAsync2, allowDirectSuper) {
+  var node = this.startNode(), oldYieldPos = this.yieldPos, oldAwaitPos = this.awaitPos, oldAwaitIdentPos = this.awaitIdentPos;
+  this.initFunction(node);
+  if (this.options.ecmaVersion >= 6) {
+    node.generator = isGenerator;
+  }
+  if (this.options.ecmaVersion >= 8) {
+    node.async = !!isAsync2;
+  }
+  this.yieldPos = 0;
+  this.awaitPos = 0;
+  this.awaitIdentPos = 0;
+  this.enterScope(functionFlags(isAsync2, node.generator) | SCOPE_SUPER | (allowDirectSuper ? SCOPE_DIRECT_SUPER : 0));
+  this.expect(types$1.parenL);
+  node.params = this.parseBindingList(types$1.parenR, false, this.options.ecmaVersion >= 8);
+  this.checkYieldAwaitInDefaultParams();
+  this.parseFunctionBody(node, false, true, false);
+  this.yieldPos = oldYieldPos;
+  this.awaitPos = oldAwaitPos;
+  this.awaitIdentPos = oldAwaitIdentPos;
+  return this.finishNode(node, "FunctionExpression");
+};
+pp$5.parseArrowExpression = function(node, params, isAsync2, forInit) {
+  var oldYieldPos = this.yieldPos, oldAwaitPos = this.awaitPos, oldAwaitIdentPos = this.awaitIdentPos;
+  this.enterScope(functionFlags(isAsync2, false) | SCOPE_ARROW);
+  this.initFunction(node);
+  if (this.options.ecmaVersion >= 8) {
+    node.async = !!isAsync2;
+  }
+  this.yieldPos = 0;
+  this.awaitPos = 0;
+  this.awaitIdentPos = 0;
+  node.params = this.toAssignableList(params, true);
+  this.parseFunctionBody(node, true, false, forInit);
+  this.yieldPos = oldYieldPos;
+  this.awaitPos = oldAwaitPos;
+  this.awaitIdentPos = oldAwaitIdentPos;
+  return this.finishNode(node, "ArrowFunctionExpression");
+};
+pp$5.parseFunctionBody = function(node, isArrowFunction, isMethod, forInit) {
+  var isExpression = isArrowFunction && this.type !== types$1.braceL;
+  var oldStrict = this.strict, useStrict = false;
+  if (isExpression) {
+    node.body = this.parseMaybeAssign(forInit);
+    node.expression = true;
+    this.checkParams(node, false);
+  } else {
+    var nonSimple = this.options.ecmaVersion >= 7 && !this.isSimpleParamList(node.params);
+    if (!oldStrict || nonSimple) {
+      useStrict = this.strictDirective(this.end);
+      if (useStrict && nonSimple) {
+        this.raiseRecoverable(node.start, "Illegal 'use strict' directive in function with non-simple parameter list");
+      }
+    }
+    var oldLabels = this.labels;
+    this.labels = [];
+    if (useStrict) {
+      this.strict = true;
+    }
+    this.checkParams(node, !oldStrict && !useStrict && !isArrowFunction && !isMethod && this.isSimpleParamList(node.params));
+    if (this.strict && node.id) {
+      this.checkLValSimple(node.id, BIND_OUTSIDE);
+    }
+    node.body = this.parseBlock(false, void 0, useStrict && !oldStrict);
+    node.expression = false;
+    this.adaptDirectivePrologue(node.body.body);
+    this.labels = oldLabels;
+  }
+  this.exitScope();
+};
+pp$5.isSimpleParamList = function(params) {
+  for (var i = 0, list = params; i < list.length; i += 1) {
+    var param = list[i];
+    if (param.type !== "Identifier") {
+      return false;
+    }
+  }
+  return true;
+};
+pp$5.checkParams = function(node, allowDuplicates) {
+  var nameHash = /* @__PURE__ */ Object.create(null);
+  for (var i = 0, list = node.params; i < list.length; i += 1) {
+    var param = list[i];
+    this.checkLValInnerPattern(param, BIND_VAR, allowDuplicates ? null : nameHash);
+  }
+};
+pp$5.parseExprList = function(close, allowTrailingComma, allowEmpty, refDestructuringErrors) {
+  var elts = [], first = true;
+  while (!this.eat(close)) {
+    if (!first) {
+      this.expect(types$1.comma);
+      if (allowTrailingComma && this.afterTrailingComma(close)) {
+        break;
+      }
+    } else {
+      first = false;
+    }
+    var elt = void 0;
+    if (allowEmpty && this.type === types$1.comma) {
+      elt = null;
+    } else if (this.type === types$1.ellipsis) {
+      elt = this.parseSpread(refDestructuringErrors);
+      if (refDestructuringErrors && this.type === types$1.comma && refDestructuringErrors.trailingComma < 0) {
+        refDestructuringErrors.trailingComma = this.start;
+      }
+    } else {
+      elt = this.parseMaybeAssign(false, refDestructuringErrors);
+    }
+    elts.push(elt);
+  }
+  return elts;
+};
+pp$5.checkUnreserved = function(ref2) {
+  var start = ref2.start;
+  var end = ref2.end;
+  var name = ref2.name;
+  if (this.inGenerator && name === "yield") {
+    this.raiseRecoverable(start, "Cannot use 'yield' as identifier inside a generator");
+  }
+  if (this.inAsync && name === "await") {
+    this.raiseRecoverable(start, "Cannot use 'await' as identifier inside an async function");
+  }
+  if (!(this.currentThisScope().flags & SCOPE_VAR) && name === "arguments") {
+    this.raiseRecoverable(start, "Cannot use 'arguments' in class field initializer");
+  }
+  if (this.inClassStaticBlock && (name === "arguments" || name === "await")) {
+    this.raise(start, "Cannot use " + name + " in class static initialization block");
+  }
+  if (this.keywords.test(name)) {
+    this.raise(start, "Unexpected keyword '" + name + "'");
+  }
+  if (this.options.ecmaVersion < 6 && this.input.slice(start, end).indexOf("\\") !== -1) {
+    return;
+  }
+  var re = this.strict ? this.reservedWordsStrict : this.reservedWords;
+  if (re.test(name)) {
+    if (!this.inAsync && name === "await") {
+      this.raiseRecoverable(start, "Cannot use keyword 'await' outside an async function");
+    }
+    this.raiseRecoverable(start, "The keyword '" + name + "' is reserved");
+  }
+};
+pp$5.parseIdent = function(liberal) {
+  var node = this.parseIdentNode();
+  this.next(!!liberal);
+  this.finishNode(node, "Identifier");
+  if (!liberal) {
+    this.checkUnreserved(node);
+    if (node.name === "await" && !this.awaitIdentPos) {
+      this.awaitIdentPos = node.start;
+    }
+  }
+  return node;
+};
+pp$5.parseIdentNode = function() {
+  var node = this.startNode();
+  if (this.type === types$1.name) {
+    node.name = this.value;
+  } else if (this.type.keyword) {
+    node.name = this.type.keyword;
+    if ((node.name === "class" || node.name === "function") && (this.lastTokEnd !== this.lastTokStart + 1 || this.input.charCodeAt(this.lastTokStart) !== 46)) {
+      this.context.pop();
+    }
+    this.type = types$1.name;
+  } else {
+    this.unexpected();
+  }
+  return node;
+};
+pp$5.parsePrivateIdent = function() {
+  var node = this.startNode();
+  if (this.type === types$1.privateId) {
+    node.name = this.value;
+  } else {
+    this.unexpected();
+  }
+  this.next();
+  this.finishNode(node, "PrivateIdentifier");
+  if (this.options.checkPrivateFields) {
+    if (this.privateNameStack.length === 0) {
+      this.raise(node.start, "Private field '#" + node.name + "' must be declared in an enclosing class");
+    } else {
+      this.privateNameStack[this.privateNameStack.length - 1].used.push(node);
+    }
+  }
+  return node;
+};
+pp$5.parseYield = function(forInit) {
+  if (!this.yieldPos) {
+    this.yieldPos = this.start;
+  }
+  var node = this.startNode();
+  this.next();
+  if (this.type === types$1.semi || this.canInsertSemicolon() || this.type !== types$1.star && !this.type.startsExpr) {
+    node.delegate = false;
+    node.argument = null;
+  } else {
+    node.delegate = this.eat(types$1.star);
+    node.argument = this.parseMaybeAssign(forInit);
+  }
+  return this.finishNode(node, "YieldExpression");
+};
+pp$5.parseAwait = function(forInit) {
+  if (!this.awaitPos) {
+    this.awaitPos = this.start;
+  }
+  var node = this.startNode();
+  this.next();
+  node.argument = this.parseMaybeUnary(null, true, false, forInit);
+  return this.finishNode(node, "AwaitExpression");
+};
+var pp$4 = Parser.prototype;
+pp$4.raise = function(pos, message) {
+  var loc = getLineInfo(this.input, pos);
+  message += " (" + loc.line + ":" + loc.column + ")";
+  if (this.sourceFile) {
+    message += " in " + this.sourceFile;
+  }
+  var err = new SyntaxError(message);
+  err.pos = pos;
+  err.loc = loc;
+  err.raisedAt = this.pos;
+  throw err;
+};
+pp$4.raiseRecoverable = pp$4.raise;
+pp$4.curPosition = function() {
+  if (this.options.locations) {
+    return new Position2(this.curLine, this.pos - this.lineStart);
+  }
+};
+var pp$3 = Parser.prototype;
+var Scope = function Scope2(flags) {
+  this.flags = flags;
+  this.var = [];
+  this.lexical = [];
+  this.functions = [];
+};
+pp$3.enterScope = function(flags) {
+  this.scopeStack.push(new Scope(flags));
+};
+pp$3.exitScope = function() {
+  this.scopeStack.pop();
+};
+pp$3.treatFunctionsAsVarInScope = function(scope) {
+  return scope.flags & SCOPE_FUNCTION || !this.inModule && scope.flags & SCOPE_TOP;
+};
+pp$3.declareName = function(name, bindingType, pos) {
+  var redeclared = false;
+  if (bindingType === BIND_LEXICAL) {
+    var scope = this.currentScope();
+    redeclared = scope.lexical.indexOf(name) > -1 || scope.functions.indexOf(name) > -1 || scope.var.indexOf(name) > -1;
+    scope.lexical.push(name);
+    if (this.inModule && scope.flags & SCOPE_TOP) {
+      delete this.undefinedExports[name];
+    }
+  } else if (bindingType === BIND_SIMPLE_CATCH) {
+    var scope$1 = this.currentScope();
+    scope$1.lexical.push(name);
+  } else if (bindingType === BIND_FUNCTION) {
+    var scope$2 = this.currentScope();
+    if (this.treatFunctionsAsVar) {
+      redeclared = scope$2.lexical.indexOf(name) > -1;
+    } else {
+      redeclared = scope$2.lexical.indexOf(name) > -1 || scope$2.var.indexOf(name) > -1;
+    }
+    scope$2.functions.push(name);
+  } else {
+    for (var i = this.scopeStack.length - 1; i >= 0; --i) {
+      var scope$3 = this.scopeStack[i];
+      if (scope$3.lexical.indexOf(name) > -1 && !(scope$3.flags & SCOPE_SIMPLE_CATCH && scope$3.lexical[0] === name) || !this.treatFunctionsAsVarInScope(scope$3) && scope$3.functions.indexOf(name) > -1) {
+        redeclared = true;
+        break;
+      }
+      scope$3.var.push(name);
+      if (this.inModule && scope$3.flags & SCOPE_TOP) {
+        delete this.undefinedExports[name];
+      }
+      if (scope$3.flags & SCOPE_VAR) {
+        break;
+      }
+    }
+  }
+  if (redeclared) {
+    this.raiseRecoverable(pos, "Identifier '" + name + "' has already been declared");
+  }
+};
+pp$3.checkLocalExport = function(id) {
+  if (this.scopeStack[0].lexical.indexOf(id.name) === -1 && this.scopeStack[0].var.indexOf(id.name) === -1) {
+    this.undefinedExports[id.name] = id;
+  }
+};
+pp$3.currentScope = function() {
+  return this.scopeStack[this.scopeStack.length - 1];
+};
+pp$3.currentVarScope = function() {
+  for (var i = this.scopeStack.length - 1; ; i--) {
+    var scope = this.scopeStack[i];
+    if (scope.flags & (SCOPE_VAR | SCOPE_CLASS_FIELD_INIT | SCOPE_CLASS_STATIC_BLOCK)) {
+      return scope;
+    }
+  }
+};
+pp$3.currentThisScope = function() {
+  for (var i = this.scopeStack.length - 1; ; i--) {
+    var scope = this.scopeStack[i];
+    if (scope.flags & (SCOPE_VAR | SCOPE_CLASS_FIELD_INIT | SCOPE_CLASS_STATIC_BLOCK) && !(scope.flags & SCOPE_ARROW)) {
+      return scope;
+    }
+  }
+};
+var Node = function Node2(parser, pos, loc) {
+  this.type = "";
+  this.start = pos;
+  this.end = 0;
+  if (parser.options.locations) {
+    this.loc = new SourceLocation(parser, loc);
+  }
+  if (parser.options.directSourceFile) {
+    this.sourceFile = parser.options.directSourceFile;
+  }
+  if (parser.options.ranges) {
+    this.range = [pos, 0];
+  }
+};
+var pp$2 = Parser.prototype;
+pp$2.startNode = function() {
+  return new Node(this, this.start, this.startLoc);
+};
+pp$2.startNodeAt = function(pos, loc) {
+  return new Node(this, pos, loc);
+};
+function finishNodeAt(node, type, pos, loc) {
+  node.type = type;
+  node.end = pos;
+  if (this.options.locations) {
+    node.loc.end = loc;
+  }
+  if (this.options.ranges) {
+    node.range[1] = pos;
+  }
+  return node;
+}
+pp$2.finishNode = function(node, type) {
+  return finishNodeAt.call(this, node, type, this.lastTokEnd, this.lastTokEndLoc);
+};
+pp$2.finishNodeAt = function(node, type, pos, loc) {
+  return finishNodeAt.call(this, node, type, pos, loc);
+};
+pp$2.copyNode = function(node) {
+  var newNode = new Node(this, node.start, this.startLoc);
+  for (var prop in node) {
+    newNode[prop] = node[prop];
+  }
+  return newNode;
+};
+var scriptValuesAddedInUnicode = "Berf Beria_Erfe Gara Garay Gukh Gurung_Khema Hrkt Katakana_Or_Hiragana Kawi Kirat_Rai Krai Nag_Mundari Nagm Ol_Onal Onao Sidetic Sidt Sunu Sunuwar Tai_Yo Tayo Todhri Todr Tolong_Siki Tols Tulu_Tigalari Tutg Unknown Zzzz";
+var ecma9BinaryProperties = "ASCII ASCII_Hex_Digit AHex Alphabetic Alpha Any Assigned Bidi_Control Bidi_C Bidi_Mirrored Bidi_M Case_Ignorable CI Cased Changes_When_Casefolded CWCF Changes_When_Casemapped CWCM Changes_When_Lowercased CWL Changes_When_NFKC_Casefolded CWKCF Changes_When_Titlecased CWT Changes_When_Uppercased CWU Dash Default_Ignorable_Code_Point DI Deprecated Dep Diacritic Dia Emoji Emoji_Component Emoji_Modifier Emoji_Modifier_Base Emoji_Presentation Extender Ext Grapheme_Base Gr_Base Grapheme_Extend Gr_Ext Hex_Digit Hex IDS_Binary_Operator IDSB IDS_Trinary_Operator IDST ID_Continue IDC ID_Start IDS Ideographic Ideo Join_Control Join_C Logical_Order_Exception LOE Lowercase Lower Math Noncharacter_Code_Point NChar Pattern_Syntax Pat_Syn Pattern_White_Space Pat_WS Quotation_Mark QMark Radical Regional_Indicator RI Sentence_Terminal STerm Soft_Dotted SD Terminal_Punctuation Term Unified_Ideograph UIdeo Uppercase Upper Variation_Selector VS White_Space space XID_Continue XIDC XID_Start XIDS";
+var ecma10BinaryProperties = ecma9BinaryProperties + " Extended_Pictographic";
+var ecma11BinaryProperties = ecma10BinaryProperties;
+var ecma12BinaryProperties = ecma11BinaryProperties + " EBase EComp EMod EPres ExtPict";
+var ecma13BinaryProperties = ecma12BinaryProperties;
+var ecma14BinaryProperties = ecma13BinaryProperties;
+var unicodeBinaryProperties = {
+  9: ecma9BinaryProperties,
+  10: ecma10BinaryProperties,
+  11: ecma11BinaryProperties,
+  12: ecma12BinaryProperties,
+  13: ecma13BinaryProperties,
+  14: ecma14BinaryProperties
+};
+var ecma14BinaryPropertiesOfStrings = "Basic_Emoji Emoji_Keycap_Sequence RGI_Emoji_Modifier_Sequence RGI_Emoji_Flag_Sequence RGI_Emoji_Tag_Sequence RGI_Emoji_ZWJ_Sequence RGI_Emoji";
+var unicodeBinaryPropertiesOfStrings = {
+  9: "",
+  10: "",
+  11: "",
+  12: "",
+  13: "",
+  14: ecma14BinaryPropertiesOfStrings
+};
+var unicodeGeneralCategoryValues = "Cased_Letter LC Close_Punctuation Pe Connector_Punctuation Pc Control Cc cntrl Currency_Symbol Sc Dash_Punctuation Pd Decimal_Number Nd digit Enclosing_Mark Me Final_Punctuation Pf Format Cf Initial_Punctuation Pi Letter L Letter_Number Nl Line_Separator Zl Lowercase_Letter Ll Mark M Combining_Mark Math_Symbol Sm Modifier_Letter Lm Modifier_Symbol Sk Nonspacing_Mark Mn Number N Open_Punctuation Ps Other C Other_Letter Lo Other_Number No Other_Punctuation Po Other_Symbol So Paragraph_Separator Zp Private_Use Co Punctuation P punct Separator Z Space_Separator Zs Spacing_Mark Mc Surrogate Cs Symbol S Titlecase_Letter Lt Unassigned Cn Uppercase_Letter Lu";
+var ecma9ScriptValues = "Adlam Adlm Ahom Anatolian_Hieroglyphs Hluw Arabic Arab Armenian Armn Avestan Avst Balinese Bali Bamum Bamu Bassa_Vah Bass Batak Batk Bengali Beng Bhaiksuki Bhks Bopomofo Bopo Brahmi Brah Braille Brai Buginese Bugi Buhid Buhd Canadian_Aboriginal Cans Carian Cari Caucasian_Albanian Aghb Chakma Cakm Cham Cham Cherokee Cher Common Zyyy Coptic Copt Qaac Cuneiform Xsux Cypriot Cprt Cyrillic Cyrl Deseret Dsrt Devanagari Deva Duployan Dupl Egyptian_Hieroglyphs Egyp Elbasan Elba Ethiopic Ethi Georgian Geor Glagolitic Glag Gothic Goth Grantha Gran Greek Grek Gujarati Gujr Gurmukhi Guru Han Hani Hangul Hang Hanunoo Hano Hatran Hatr Hebrew Hebr Hiragana Hira Imperial_Aramaic Armi Inherited Zinh Qaai Inscriptional_Pahlavi Phli Inscriptional_Parthian Prti Javanese Java Kaithi Kthi Kannada Knda Katakana Kana Kayah_Li Kali Kharoshthi Khar Khmer Khmr Khojki Khoj Khudawadi Sind Lao Laoo Latin Latn Lepcha Lepc Limbu Limb Linear_A Lina Linear_B Linb Lisu Lisu Lycian Lyci Lydian Lydi Mahajani Mahj Malayalam Mlym Mandaic Mand Manichaean Mani Marchen Marc Masaram_Gondi Gonm Meetei_Mayek Mtei Mende_Kikakui Mend Meroitic_Cursive Merc Meroitic_Hieroglyphs Mero Miao Plrd Modi Mongolian Mong Mro Mroo Multani Mult Myanmar Mymr Nabataean Nbat New_Tai_Lue Talu Newa Newa Nko Nkoo Nushu Nshu Ogham Ogam Ol_Chiki Olck Old_Hungarian Hung Old_Italic Ital Old_North_Arabian Narb Old_Permic Perm Old_Persian Xpeo Old_South_Arabian Sarb Old_Turkic Orkh Oriya Orya Osage Osge Osmanya Osma Pahawh_Hmong Hmng Palmyrene Palm Pau_Cin_Hau Pauc Phags_Pa Phag Phoenician Phnx Psalter_Pahlavi Phlp Rejang Rjng Runic Runr Samaritan Samr Saurashtra Saur Sharada Shrd Shavian Shaw Siddham Sidd SignWriting Sgnw Sinhala Sinh Sora_Sompeng Sora Soyombo Soyo Sundanese Sund Syloti_Nagri Sylo Syriac Syrc Tagalog Tglg Tagbanwa Tagb Tai_Le Tale Tai_Tham Lana Tai_Viet Tavt Takri Takr Tamil Taml Tangut Tang Telugu Telu Thaana Thaa Thai Thai Tibetan Tibt Tifinagh Tfng Tirhuta Tirh Ugaritic Ugar Vai Vaii Warang_Citi Wara Yi Yiii Zanabazar_Square Zanb";
+var ecma10ScriptValues = ecma9ScriptValues + " Dogra Dogr Gunjala_Gondi Gong Hanifi_Rohingya Rohg Makasar Maka Medefaidrin Medf Old_Sogdian Sogo Sogdian Sogd";
+var ecma11ScriptValues = ecma10ScriptValues + " Elymaic Elym Nandinagari Nand Nyiakeng_Puachue_Hmong Hmnp Wancho Wcho";
+var ecma12ScriptValues = ecma11ScriptValues + " Chorasmian Chrs Diak Dives_Akuru Khitan_Small_Script Kits Yezi Yezidi";
+var ecma13ScriptValues = ecma12ScriptValues + " Cypro_Minoan Cpmn Old_Uyghur Ougr Tangsa Tnsa Toto Vithkuqi Vith";
+var ecma14ScriptValues = ecma13ScriptValues + " " + scriptValuesAddedInUnicode;
+var unicodeScriptValues = {
+  9: ecma9ScriptValues,
+  10: ecma10ScriptValues,
+  11: ecma11ScriptValues,
+  12: ecma12ScriptValues,
+  13: ecma13ScriptValues,
+  14: ecma14ScriptValues
+};
+var data = {};
+function buildUnicodeData(ecmaVersion) {
+  var d = data[ecmaVersion] = {
+    binary: wordsRegexp(unicodeBinaryProperties[ecmaVersion] + " " + unicodeGeneralCategoryValues),
+    binaryOfStrings: wordsRegexp(unicodeBinaryPropertiesOfStrings[ecmaVersion]),
+    nonBinary: {
+      General_Category: wordsRegexp(unicodeGeneralCategoryValues),
+      Script: wordsRegexp(unicodeScriptValues[ecmaVersion])
+    }
+  };
+  d.nonBinary.Script_Extensions = d.nonBinary.Script;
+  d.nonBinary.gc = d.nonBinary.General_Category;
+  d.nonBinary.sc = d.nonBinary.Script;
+  d.nonBinary.scx = d.nonBinary.Script_Extensions;
+}
+for (i = 0, list = [9, 10, 11, 12, 13, 14]; i < list.length; i += 1) {
+  ecmaVersion = list[i];
+  buildUnicodeData(ecmaVersion);
+}
+var ecmaVersion;
+var i;
+var list;
+var pp$1 = Parser.prototype;
+var BranchID = function BranchID2(parent, base) {
+  this.parent = parent;
+  this.base = base || this;
+};
+BranchID.prototype.separatedFrom = function separatedFrom(alt) {
+  for (var self = this; self; self = self.parent) {
+    for (var other = alt; other; other = other.parent) {
+      if (self.base === other.base && self !== other) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+BranchID.prototype.sibling = function sibling() {
+  return new BranchID(this.parent, this.base);
+};
+var RegExpValidationState = function RegExpValidationState2(parser) {
+  this.parser = parser;
+  this.validFlags = "gim" + (parser.options.ecmaVersion >= 6 ? "uy" : "") + (parser.options.ecmaVersion >= 9 ? "s" : "") + (parser.options.ecmaVersion >= 13 ? "d" : "") + (parser.options.ecmaVersion >= 15 ? "v" : "");
+  this.unicodeProperties = data[parser.options.ecmaVersion >= 14 ? 14 : parser.options.ecmaVersion];
+  this.source = "";
+  this.flags = "";
+  this.start = 0;
+  this.switchU = false;
+  this.switchV = false;
+  this.switchN = false;
+  this.pos = 0;
+  this.lastIntValue = 0;
+  this.lastStringValue = "";
+  this.lastAssertionIsQuantifiable = false;
+  this.numCapturingParens = 0;
+  this.maxBackReference = 0;
+  this.groupNames = /* @__PURE__ */ Object.create(null);
+  this.backReferenceNames = [];
+  this.branchID = null;
+};
+RegExpValidationState.prototype.reset = function reset(start, pattern, flags) {
+  var unicodeSets = flags.indexOf("v") !== -1;
+  var unicode = flags.indexOf("u") !== -1;
+  this.start = start | 0;
+  this.source = pattern + "";
+  this.flags = flags;
+  if (unicodeSets && this.parser.options.ecmaVersion >= 15) {
+    this.switchU = true;
+    this.switchV = true;
+    this.switchN = true;
+  } else {
+    this.switchU = unicode && this.parser.options.ecmaVersion >= 6;
+    this.switchV = false;
+    this.switchN = unicode && this.parser.options.ecmaVersion >= 9;
+  }
+};
+RegExpValidationState.prototype.raise = function raise(message) {
+  this.parser.raiseRecoverable(this.start, "Invalid regular expression: /" + this.source + "/: " + message);
+};
+RegExpValidationState.prototype.at = function at(i, forceU) {
+  if (forceU === void 0) forceU = false;
+  var s = this.source;
+  var l = s.length;
+  if (i >= l) {
+    return -1;
+  }
+  var c = s.charCodeAt(i);
+  if (!(forceU || this.switchU) || c <= 55295 || c >= 57344 || i + 1 >= l) {
+    return c;
+  }
+  var next = s.charCodeAt(i + 1);
+  return next >= 56320 && next <= 57343 ? (c << 10) + next - 56613888 : c;
+};
+RegExpValidationState.prototype.nextIndex = function nextIndex(i, forceU) {
+  if (forceU === void 0) forceU = false;
+  var s = this.source;
+  var l = s.length;
+  if (i >= l) {
+    return l;
+  }
+  var c = s.charCodeAt(i), next;
+  if (!(forceU || this.switchU) || c <= 55295 || c >= 57344 || i + 1 >= l || (next = s.charCodeAt(i + 1)) < 56320 || next > 57343) {
+    return i + 1;
+  }
+  return i + 2;
+};
+RegExpValidationState.prototype.current = function current(forceU) {
+  if (forceU === void 0) forceU = false;
+  return this.at(this.pos, forceU);
+};
+RegExpValidationState.prototype.lookahead = function lookahead(forceU) {
+  if (forceU === void 0) forceU = false;
+  return this.at(this.nextIndex(this.pos, forceU), forceU);
+};
+RegExpValidationState.prototype.advance = function advance(forceU) {
+  if (forceU === void 0) forceU = false;
+  this.pos = this.nextIndex(this.pos, forceU);
+};
+RegExpValidationState.prototype.eat = function eat(ch, forceU) {
+  if (forceU === void 0) forceU = false;
+  if (this.current(forceU) === ch) {
+    this.advance(forceU);
+    return true;
+  }
+  return false;
+};
+RegExpValidationState.prototype.eatChars = function eatChars(chs, forceU) {
+  if (forceU === void 0) forceU = false;
+  var pos = this.pos;
+  for (var i = 0, list = chs; i < list.length; i += 1) {
+    var ch = list[i];
+    var current2 = this.at(pos, forceU);
+    if (current2 === -1 || current2 !== ch) {
+      return false;
+    }
+    pos = this.nextIndex(pos, forceU);
+  }
+  this.pos = pos;
+  return true;
+};
+pp$1.validateRegExpFlags = function(state) {
+  var validFlags = state.validFlags;
+  var flags = state.flags;
+  var u = false;
+  var v = false;
+  for (var i = 0; i < flags.length; i++) {
+    var flag = flags.charAt(i);
+    if (validFlags.indexOf(flag) === -1) {
+      this.raise(state.start, "Invalid regular expression flag");
+    }
+    if (flags.indexOf(flag, i + 1) > -1) {
+      this.raise(state.start, "Duplicate regular expression flag");
+    }
+    if (flag === "u") {
+      u = true;
+    }
+    if (flag === "v") {
+      v = true;
+    }
+  }
+  if (this.options.ecmaVersion >= 15 && u && v) {
+    this.raise(state.start, "Invalid regular expression flag");
+  }
+};
+function hasProp(obj) {
+  for (var _ in obj) {
+    return true;
+  }
+  return false;
+}
+pp$1.validateRegExpPattern = function(state) {
+  this.regexp_pattern(state);
+  if (!state.switchN && this.options.ecmaVersion >= 9 && hasProp(state.groupNames)) {
+    state.switchN = true;
+    this.regexp_pattern(state);
+  }
+};
+pp$1.regexp_pattern = function(state) {
+  state.pos = 0;
+  state.lastIntValue = 0;
+  state.lastStringValue = "";
+  state.lastAssertionIsQuantifiable = false;
+  state.numCapturingParens = 0;
+  state.maxBackReference = 0;
+  state.groupNames = /* @__PURE__ */ Object.create(null);
+  state.backReferenceNames.length = 0;
+  state.branchID = null;
+  this.regexp_disjunction(state);
+  if (state.pos !== state.source.length) {
+    if (state.eat(
+      41
+      /* ) */
+    )) {
+      state.raise("Unmatched ')'");
+    }
+    if (state.eat(
+      93
+      /* ] */
+    ) || state.eat(
+      125
+      /* } */
+    )) {
+      state.raise("Lone quantifier brackets");
+    }
+  }
+  if (state.maxBackReference > state.numCapturingParens) {
+    state.raise("Invalid escape");
+  }
+  for (var i = 0, list = state.backReferenceNames; i < list.length; i += 1) {
+    var name = list[i];
+    if (!state.groupNames[name]) {
+      state.raise("Invalid named capture referenced");
+    }
+  }
+};
+pp$1.regexp_disjunction = function(state) {
+  var trackDisjunction = this.options.ecmaVersion >= 16;
+  if (trackDisjunction) {
+    state.branchID = new BranchID(state.branchID, null);
+  }
+  this.regexp_alternative(state);
+  while (state.eat(
+    124
+    /* | */
+  )) {
+    if (trackDisjunction) {
+      state.branchID = state.branchID.sibling();
+    }
+    this.regexp_alternative(state);
+  }
+  if (trackDisjunction) {
+    state.branchID = state.branchID.parent;
+  }
+  if (this.regexp_eatQuantifier(state, true)) {
+    state.raise("Nothing to repeat");
+  }
+  if (state.eat(
+    123
+    /* { */
+  )) {
+    state.raise("Lone quantifier brackets");
+  }
+};
+pp$1.regexp_alternative = function(state) {
+  while (state.pos < state.source.length && this.regexp_eatTerm(state)) {
+  }
+};
+pp$1.regexp_eatTerm = function(state) {
+  if (this.regexp_eatAssertion(state)) {
+    if (state.lastAssertionIsQuantifiable && this.regexp_eatQuantifier(state)) {
+      if (state.switchU) {
+        state.raise("Invalid quantifier");
+      }
+    }
+    return true;
+  }
+  if (state.switchU ? this.regexp_eatAtom(state) : this.regexp_eatExtendedAtom(state)) {
+    this.regexp_eatQuantifier(state);
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatAssertion = function(state) {
+  var start = state.pos;
+  state.lastAssertionIsQuantifiable = false;
+  if (state.eat(
+    94
+    /* ^ */
+  ) || state.eat(
+    36
+    /* $ */
+  )) {
+    return true;
+  }
+  if (state.eat(
+    92
+    /* \ */
+  )) {
+    if (state.eat(
+      66
+      /* B */
+    ) || state.eat(
+      98
+      /* b */
+    )) {
+      return true;
+    }
+    state.pos = start;
+  }
+  if (state.eat(
+    40
+    /* ( */
+  ) && state.eat(
+    63
+    /* ? */
+  )) {
+    var lookbehind = false;
+    if (this.options.ecmaVersion >= 9) {
+      lookbehind = state.eat(
+        60
+        /* < */
+      );
+    }
+    if (state.eat(
+      61
+      /* = */
+    ) || state.eat(
+      33
+      /* ! */
+    )) {
+      this.regexp_disjunction(state);
+      if (!state.eat(
+        41
+        /* ) */
+      )) {
+        state.raise("Unterminated group");
+      }
+      state.lastAssertionIsQuantifiable = !lookbehind;
+      return true;
+    }
+  }
+  state.pos = start;
+  return false;
+};
+pp$1.regexp_eatQuantifier = function(state, noError) {
+  if (noError === void 0) noError = false;
+  if (this.regexp_eatQuantifierPrefix(state, noError)) {
+    state.eat(
+      63
+      /* ? */
+    );
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatQuantifierPrefix = function(state, noError) {
+  return state.eat(
+    42
+    /* * */
+  ) || state.eat(
+    43
+    /* + */
+  ) || state.eat(
+    63
+    /* ? */
+  ) || this.regexp_eatBracedQuantifier(state, noError);
+};
+pp$1.regexp_eatBracedQuantifier = function(state, noError) {
+  var start = state.pos;
+  if (state.eat(
+    123
+    /* { */
+  )) {
+    var min = 0, max = -1;
+    if (this.regexp_eatDecimalDigits(state)) {
+      min = state.lastIntValue;
+      if (state.eat(
+        44
+        /* , */
+      ) && this.regexp_eatDecimalDigits(state)) {
+        max = state.lastIntValue;
+      }
+      if (state.eat(
+        125
+        /* } */
+      )) {
+        if (max !== -1 && max < min && !noError) {
+          state.raise("numbers out of order in {} quantifier");
+        }
+        return true;
+      }
+    }
+    if (state.switchU && !noError) {
+      state.raise("Incomplete quantifier");
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatAtom = function(state) {
+  return this.regexp_eatPatternCharacters(state) || state.eat(
+    46
+    /* . */
+  ) || this.regexp_eatReverseSolidusAtomEscape(state) || this.regexp_eatCharacterClass(state) || this.regexp_eatUncapturingGroup(state) || this.regexp_eatCapturingGroup(state);
+};
+pp$1.regexp_eatReverseSolidusAtomEscape = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    92
+    /* \ */
+  )) {
+    if (this.regexp_eatAtomEscape(state)) {
+      return true;
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatUncapturingGroup = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    40
+    /* ( */
+  )) {
+    if (state.eat(
+      63
+      /* ? */
+    )) {
+      if (this.options.ecmaVersion >= 16) {
+        var addModifiers = this.regexp_eatModifiers(state);
+        var hasHyphen = state.eat(
+          45
+          /* - */
+        );
+        if (addModifiers || hasHyphen) {
+          for (var i = 0; i < addModifiers.length; i++) {
+            var modifier = addModifiers.charAt(i);
+            if (addModifiers.indexOf(modifier, i + 1) > -1) {
+              state.raise("Duplicate regular expression modifiers");
+            }
+          }
+          if (hasHyphen) {
+            var removeModifiers = this.regexp_eatModifiers(state);
+            if (!addModifiers && !removeModifiers && state.current() === 58) {
+              state.raise("Invalid regular expression modifiers");
+            }
+            for (var i$1 = 0; i$1 < removeModifiers.length; i$1++) {
+              var modifier$1 = removeModifiers.charAt(i$1);
+              if (removeModifiers.indexOf(modifier$1, i$1 + 1) > -1 || addModifiers.indexOf(modifier$1) > -1) {
+                state.raise("Duplicate regular expression modifiers");
+              }
+            }
+          }
+        }
+      }
+      if (state.eat(
+        58
+        /* : */
+      )) {
+        this.regexp_disjunction(state);
+        if (state.eat(
+          41
+          /* ) */
+        )) {
+          return true;
+        }
+        state.raise("Unterminated group");
+      }
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatCapturingGroup = function(state) {
+  if (state.eat(
+    40
+    /* ( */
+  )) {
+    if (this.options.ecmaVersion >= 9) {
+      this.regexp_groupSpecifier(state);
+    } else if (state.current() === 63) {
+      state.raise("Invalid group");
+    }
+    this.regexp_disjunction(state);
+    if (state.eat(
+      41
+      /* ) */
+    )) {
+      state.numCapturingParens += 1;
+      return true;
+    }
+    state.raise("Unterminated group");
+  }
+  return false;
+};
+pp$1.regexp_eatModifiers = function(state) {
+  var modifiers = "";
+  var ch = 0;
+  while ((ch = state.current()) !== -1 && isRegularExpressionModifier(ch)) {
+    modifiers += codePointToString(ch);
+    state.advance();
+  }
+  return modifiers;
+};
+function isRegularExpressionModifier(ch) {
+  return ch === 105 || ch === 109 || ch === 115;
+}
+pp$1.regexp_eatExtendedAtom = function(state) {
+  return state.eat(
+    46
+    /* . */
+  ) || this.regexp_eatReverseSolidusAtomEscape(state) || this.regexp_eatCharacterClass(state) || this.regexp_eatUncapturingGroup(state) || this.regexp_eatCapturingGroup(state) || this.regexp_eatInvalidBracedQuantifier(state) || this.regexp_eatExtendedPatternCharacter(state);
+};
+pp$1.regexp_eatInvalidBracedQuantifier = function(state) {
+  if (this.regexp_eatBracedQuantifier(state, true)) {
+    state.raise("Nothing to repeat");
+  }
+  return false;
+};
+pp$1.regexp_eatSyntaxCharacter = function(state) {
+  var ch = state.current();
+  if (isSyntaxCharacter(ch)) {
+    state.lastIntValue = ch;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+function isSyntaxCharacter(ch) {
+  return ch === 36 || ch >= 40 && ch <= 43 || ch === 46 || ch === 63 || ch >= 91 && ch <= 94 || ch >= 123 && ch <= 125;
+}
+pp$1.regexp_eatPatternCharacters = function(state) {
+  var start = state.pos;
+  var ch = 0;
+  while ((ch = state.current()) !== -1 && !isSyntaxCharacter(ch)) {
+    state.advance();
+  }
+  return state.pos !== start;
+};
+pp$1.regexp_eatExtendedPatternCharacter = function(state) {
+  var ch = state.current();
+  if (ch !== -1 && ch !== 36 && !(ch >= 40 && ch <= 43) && ch !== 46 && ch !== 63 && ch !== 91 && ch !== 94 && ch !== 124) {
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_groupSpecifier = function(state) {
+  if (state.eat(
+    63
+    /* ? */
+  )) {
+    if (!this.regexp_eatGroupName(state)) {
+      state.raise("Invalid group");
+    }
+    var trackDisjunction = this.options.ecmaVersion >= 16;
+    var known = state.groupNames[state.lastStringValue];
+    if (known) {
+      if (trackDisjunction) {
+        for (var i = 0, list = known; i < list.length; i += 1) {
+          var altID = list[i];
+          if (!altID.separatedFrom(state.branchID)) {
+            state.raise("Duplicate capture group name");
+          }
+        }
+      } else {
+        state.raise("Duplicate capture group name");
+      }
+    }
+    if (trackDisjunction) {
+      (known || (state.groupNames[state.lastStringValue] = [])).push(state.branchID);
+    } else {
+      state.groupNames[state.lastStringValue] = true;
+    }
+  }
+};
+pp$1.regexp_eatGroupName = function(state) {
+  state.lastStringValue = "";
+  if (state.eat(
+    60
+    /* < */
+  )) {
+    if (this.regexp_eatRegExpIdentifierName(state) && state.eat(
+      62
+      /* > */
+    )) {
+      return true;
+    }
+    state.raise("Invalid capture group name");
+  }
+  return false;
+};
+pp$1.regexp_eatRegExpIdentifierName = function(state) {
+  state.lastStringValue = "";
+  if (this.regexp_eatRegExpIdentifierStart(state)) {
+    state.lastStringValue += codePointToString(state.lastIntValue);
+    while (this.regexp_eatRegExpIdentifierPart(state)) {
+      state.lastStringValue += codePointToString(state.lastIntValue);
+    }
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatRegExpIdentifierStart = function(state) {
+  var start = state.pos;
+  var forceU = this.options.ecmaVersion >= 11;
+  var ch = state.current(forceU);
+  state.advance(forceU);
+  if (ch === 92 && this.regexp_eatRegExpUnicodeEscapeSequence(state, forceU)) {
+    ch = state.lastIntValue;
+  }
+  if (isRegExpIdentifierStart(ch)) {
+    state.lastIntValue = ch;
+    return true;
+  }
+  state.pos = start;
+  return false;
+};
+function isRegExpIdentifierStart(ch) {
+  return isIdentifierStart(ch, true) || ch === 36 || ch === 95;
+}
+pp$1.regexp_eatRegExpIdentifierPart = function(state) {
+  var start = state.pos;
+  var forceU = this.options.ecmaVersion >= 11;
+  var ch = state.current(forceU);
+  state.advance(forceU);
+  if (ch === 92 && this.regexp_eatRegExpUnicodeEscapeSequence(state, forceU)) {
+    ch = state.lastIntValue;
+  }
+  if (isRegExpIdentifierPart(ch)) {
+    state.lastIntValue = ch;
+    return true;
+  }
+  state.pos = start;
+  return false;
+};
+function isRegExpIdentifierPart(ch) {
+  return isIdentifierChar(ch, true) || ch === 36 || ch === 95 || ch === 8204 || ch === 8205;
+}
+pp$1.regexp_eatAtomEscape = function(state) {
+  if (this.regexp_eatBackReference(state) || this.regexp_eatCharacterClassEscape(state) || this.regexp_eatCharacterEscape(state) || state.switchN && this.regexp_eatKGroupName(state)) {
+    return true;
+  }
+  if (state.switchU) {
+    if (state.current() === 99) {
+      state.raise("Invalid unicode escape");
+    }
+    state.raise("Invalid escape");
+  }
+  return false;
+};
+pp$1.regexp_eatBackReference = function(state) {
+  var start = state.pos;
+  if (this.regexp_eatDecimalEscape(state)) {
+    var n = state.lastIntValue;
+    if (state.switchU) {
+      if (n > state.maxBackReference) {
+        state.maxBackReference = n;
+      }
+      return true;
+    }
+    if (n <= state.numCapturingParens) {
+      return true;
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatKGroupName = function(state) {
+  if (state.eat(
+    107
+    /* k */
+  )) {
+    if (this.regexp_eatGroupName(state)) {
+      state.backReferenceNames.push(state.lastStringValue);
+      return true;
+    }
+    state.raise("Invalid named reference");
+  }
+  return false;
+};
+pp$1.regexp_eatCharacterEscape = function(state) {
+  return this.regexp_eatControlEscape(state) || this.regexp_eatCControlLetter(state) || this.regexp_eatZero(state) || this.regexp_eatHexEscapeSequence(state) || this.regexp_eatRegExpUnicodeEscapeSequence(state, false) || !state.switchU && this.regexp_eatLegacyOctalEscapeSequence(state) || this.regexp_eatIdentityEscape(state);
+};
+pp$1.regexp_eatCControlLetter = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    99
+    /* c */
+  )) {
+    if (this.regexp_eatControlLetter(state)) {
+      return true;
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatZero = function(state) {
+  if (state.current() === 48 && !isDecimalDigit(state.lookahead())) {
+    state.lastIntValue = 0;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatControlEscape = function(state) {
+  var ch = state.current();
+  if (ch === 116) {
+    state.lastIntValue = 9;
+    state.advance();
+    return true;
+  }
+  if (ch === 110) {
+    state.lastIntValue = 10;
+    state.advance();
+    return true;
+  }
+  if (ch === 118) {
+    state.lastIntValue = 11;
+    state.advance();
+    return true;
+  }
+  if (ch === 102) {
+    state.lastIntValue = 12;
+    state.advance();
+    return true;
+  }
+  if (ch === 114) {
+    state.lastIntValue = 13;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatControlLetter = function(state) {
+  var ch = state.current();
+  if (isControlLetter(ch)) {
+    state.lastIntValue = ch % 32;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+function isControlLetter(ch) {
+  return ch >= 65 && ch <= 90 || ch >= 97 && ch <= 122;
+}
+pp$1.regexp_eatRegExpUnicodeEscapeSequence = function(state, forceU) {
+  if (forceU === void 0) forceU = false;
+  var start = state.pos;
+  var switchU = forceU || state.switchU;
+  if (state.eat(
+    117
+    /* u */
+  )) {
+    if (this.regexp_eatFixedHexDigits(state, 4)) {
+      var lead = state.lastIntValue;
+      if (switchU && lead >= 55296 && lead <= 56319) {
+        var leadSurrogateEnd = state.pos;
+        if (state.eat(
+          92
+          /* \ */
+        ) && state.eat(
+          117
+          /* u */
+        ) && this.regexp_eatFixedHexDigits(state, 4)) {
+          var trail = state.lastIntValue;
+          if (trail >= 56320 && trail <= 57343) {
+            state.lastIntValue = (lead - 55296) * 1024 + (trail - 56320) + 65536;
+            return true;
+          }
+        }
+        state.pos = leadSurrogateEnd;
+        state.lastIntValue = lead;
+      }
+      return true;
+    }
+    if (switchU && state.eat(
+      123
+      /* { */
+    ) && this.regexp_eatHexDigits(state) && state.eat(
+      125
+      /* } */
+    ) && isValidUnicode(state.lastIntValue)) {
+      return true;
+    }
+    if (switchU) {
+      state.raise("Invalid unicode escape");
+    }
+    state.pos = start;
+  }
+  return false;
+};
+function isValidUnicode(ch) {
+  return ch >= 0 && ch <= 1114111;
+}
+pp$1.regexp_eatIdentityEscape = function(state) {
+  if (state.switchU) {
+    if (this.regexp_eatSyntaxCharacter(state)) {
+      return true;
+    }
+    if (state.eat(
+      47
+      /* / */
+    )) {
+      state.lastIntValue = 47;
+      return true;
+    }
+    return false;
+  }
+  var ch = state.current();
+  if (ch !== 99 && (!state.switchN || ch !== 107)) {
+    state.lastIntValue = ch;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatDecimalEscape = function(state) {
+  state.lastIntValue = 0;
+  var ch = state.current();
+  if (ch >= 49 && ch <= 57) {
+    do {
+      state.lastIntValue = 10 * state.lastIntValue + (ch - 48);
+      state.advance();
+    } while ((ch = state.current()) >= 48 && ch <= 57);
+    return true;
+  }
+  return false;
+};
+var CharSetNone = 0;
+var CharSetOk = 1;
+var CharSetString = 2;
+pp$1.regexp_eatCharacterClassEscape = function(state) {
+  var ch = state.current();
+  if (isCharacterClassEscape(ch)) {
+    state.lastIntValue = -1;
+    state.advance();
+    return CharSetOk;
+  }
+  var negate = false;
+  if (state.switchU && this.options.ecmaVersion >= 9 && ((negate = ch === 80) || ch === 112)) {
+    state.lastIntValue = -1;
+    state.advance();
+    var result;
+    if (state.eat(
+      123
+      /* { */
+    ) && (result = this.regexp_eatUnicodePropertyValueExpression(state)) && state.eat(
+      125
+      /* } */
+    )) {
+      if (negate && result === CharSetString) {
+        state.raise("Invalid property name");
+      }
+      return result;
+    }
+    state.raise("Invalid property name");
+  }
+  return CharSetNone;
+};
+function isCharacterClassEscape(ch) {
+  return ch === 100 || ch === 68 || ch === 115 || ch === 83 || ch === 119 || ch === 87;
+}
+pp$1.regexp_eatUnicodePropertyValueExpression = function(state) {
+  var start = state.pos;
+  if (this.regexp_eatUnicodePropertyName(state) && state.eat(
+    61
+    /* = */
+  )) {
+    var name = state.lastStringValue;
+    if (this.regexp_eatUnicodePropertyValue(state)) {
+      var value = state.lastStringValue;
+      this.regexp_validateUnicodePropertyNameAndValue(state, name, value);
+      return CharSetOk;
+    }
+  }
+  state.pos = start;
+  if (this.regexp_eatLoneUnicodePropertyNameOrValue(state)) {
+    var nameOrValue = state.lastStringValue;
+    return this.regexp_validateUnicodePropertyNameOrValue(state, nameOrValue);
+  }
+  return CharSetNone;
+};
+pp$1.regexp_validateUnicodePropertyNameAndValue = function(state, name, value) {
+  if (!hasOwn(state.unicodeProperties.nonBinary, name)) {
+    state.raise("Invalid property name");
+  }
+  if (!state.unicodeProperties.nonBinary[name].test(value)) {
+    state.raise("Invalid property value");
+  }
+};
+pp$1.regexp_validateUnicodePropertyNameOrValue = function(state, nameOrValue) {
+  if (state.unicodeProperties.binary.test(nameOrValue)) {
+    return CharSetOk;
+  }
+  if (state.switchV && state.unicodeProperties.binaryOfStrings.test(nameOrValue)) {
+    return CharSetString;
+  }
+  state.raise("Invalid property name");
+};
+pp$1.regexp_eatUnicodePropertyName = function(state) {
+  var ch = 0;
+  state.lastStringValue = "";
+  while (isUnicodePropertyNameCharacter(ch = state.current())) {
+    state.lastStringValue += codePointToString(ch);
+    state.advance();
+  }
+  return state.lastStringValue !== "";
+};
+function isUnicodePropertyNameCharacter(ch) {
+  return isControlLetter(ch) || ch === 95;
+}
+pp$1.regexp_eatUnicodePropertyValue = function(state) {
+  var ch = 0;
+  state.lastStringValue = "";
+  while (isUnicodePropertyValueCharacter(ch = state.current())) {
+    state.lastStringValue += codePointToString(ch);
+    state.advance();
+  }
+  return state.lastStringValue !== "";
+};
+function isUnicodePropertyValueCharacter(ch) {
+  return isUnicodePropertyNameCharacter(ch) || isDecimalDigit(ch);
+}
+pp$1.regexp_eatLoneUnicodePropertyNameOrValue = function(state) {
+  return this.regexp_eatUnicodePropertyValue(state);
+};
+pp$1.regexp_eatCharacterClass = function(state) {
+  if (state.eat(
+    91
+    /* [ */
+  )) {
+    var negate = state.eat(
+      94
+      /* ^ */
+    );
+    var result = this.regexp_classContents(state);
+    if (!state.eat(
+      93
+      /* ] */
+    )) {
+      state.raise("Unterminated character class");
+    }
+    if (negate && result === CharSetString) {
+      state.raise("Negated character class may contain strings");
+    }
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_classContents = function(state) {
+  if (state.current() === 93) {
+    return CharSetOk;
+  }
+  if (state.switchV) {
+    return this.regexp_classSetExpression(state);
+  }
+  this.regexp_nonEmptyClassRanges(state);
+  return CharSetOk;
+};
+pp$1.regexp_nonEmptyClassRanges = function(state) {
+  while (this.regexp_eatClassAtom(state)) {
+    var left = state.lastIntValue;
+    if (state.eat(
+      45
+      /* - */
+    ) && this.regexp_eatClassAtom(state)) {
+      var right = state.lastIntValue;
+      if (state.switchU && (left === -1 || right === -1)) {
+        state.raise("Invalid character class");
+      }
+      if (left !== -1 && right !== -1 && left > right) {
+        state.raise("Range out of order in character class");
+      }
+    }
+  }
+};
+pp$1.regexp_eatClassAtom = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    92
+    /* \ */
+  )) {
+    if (this.regexp_eatClassEscape(state)) {
+      return true;
+    }
+    if (state.switchU) {
+      var ch$1 = state.current();
+      if (ch$1 === 99 || isOctalDigit(ch$1)) {
+        state.raise("Invalid class escape");
+      }
+      state.raise("Invalid escape");
+    }
+    state.pos = start;
+  }
+  var ch = state.current();
+  if (ch !== 93) {
+    state.lastIntValue = ch;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatClassEscape = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    98
+    /* b */
+  )) {
+    state.lastIntValue = 8;
+    return true;
+  }
+  if (state.switchU && state.eat(
+    45
+    /* - */
+  )) {
+    state.lastIntValue = 45;
+    return true;
+  }
+  if (!state.switchU && state.eat(
+    99
+    /* c */
+  )) {
+    if (this.regexp_eatClassControlLetter(state)) {
+      return true;
+    }
+    state.pos = start;
+  }
+  return this.regexp_eatCharacterClassEscape(state) || this.regexp_eatCharacterEscape(state);
+};
+pp$1.regexp_classSetExpression = function(state) {
+  var result = CharSetOk, subResult;
+  if (this.regexp_eatClassSetRange(state)) ;
+  else if (subResult = this.regexp_eatClassSetOperand(state)) {
+    if (subResult === CharSetString) {
+      result = CharSetString;
+    }
+    var start = state.pos;
+    while (state.eatChars(
+      [38, 38]
+      /* && */
+    )) {
+      if (state.current() !== 38 && (subResult = this.regexp_eatClassSetOperand(state))) {
+        if (subResult !== CharSetString) {
+          result = CharSetOk;
+        }
+        continue;
+      }
+      state.raise("Invalid character in character class");
+    }
+    if (start !== state.pos) {
+      return result;
+    }
+    while (state.eatChars(
+      [45, 45]
+      /* -- */
+    )) {
+      if (this.regexp_eatClassSetOperand(state)) {
+        continue;
+      }
+      state.raise("Invalid character in character class");
+    }
+    if (start !== state.pos) {
+      return result;
+    }
+  } else {
+    state.raise("Invalid character in character class");
+  }
+  for (; ; ) {
+    if (this.regexp_eatClassSetRange(state)) {
+      continue;
+    }
+    subResult = this.regexp_eatClassSetOperand(state);
+    if (!subResult) {
+      return result;
+    }
+    if (subResult === CharSetString) {
+      result = CharSetString;
+    }
+  }
+};
+pp$1.regexp_eatClassSetRange = function(state) {
+  var start = state.pos;
+  if (this.regexp_eatClassSetCharacter(state)) {
+    var left = state.lastIntValue;
+    if (state.eat(
+      45
+      /* - */
+    ) && this.regexp_eatClassSetCharacter(state)) {
+      var right = state.lastIntValue;
+      if (left !== -1 && right !== -1 && left > right) {
+        state.raise("Range out of order in character class");
+      }
+      return true;
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatClassSetOperand = function(state) {
+  if (this.regexp_eatClassSetCharacter(state)) {
+    return CharSetOk;
+  }
+  return this.regexp_eatClassStringDisjunction(state) || this.regexp_eatNestedClass(state);
+};
+pp$1.regexp_eatNestedClass = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    91
+    /* [ */
+  )) {
+    var negate = state.eat(
+      94
+      /* ^ */
+    );
+    var result = this.regexp_classContents(state);
+    if (state.eat(
+      93
+      /* ] */
+    )) {
+      if (negate && result === CharSetString) {
+        state.raise("Negated character class may contain strings");
+      }
+      return result;
+    }
+    state.pos = start;
+  }
+  if (state.eat(
+    92
+    /* \ */
+  )) {
+    var result$1 = this.regexp_eatCharacterClassEscape(state);
+    if (result$1) {
+      return result$1;
+    }
+    state.pos = start;
+  }
+  return null;
+};
+pp$1.regexp_eatClassStringDisjunction = function(state) {
+  var start = state.pos;
+  if (state.eatChars(
+    [92, 113]
+    /* \q */
+  )) {
+    if (state.eat(
+      123
+      /* { */
+    )) {
+      var result = this.regexp_classStringDisjunctionContents(state);
+      if (state.eat(
+        125
+        /* } */
+      )) {
+        return result;
+      }
+    } else {
+      state.raise("Invalid escape");
+    }
+    state.pos = start;
+  }
+  return null;
+};
+pp$1.regexp_classStringDisjunctionContents = function(state) {
+  var result = this.regexp_classString(state);
+  while (state.eat(
+    124
+    /* | */
+  )) {
+    if (this.regexp_classString(state) === CharSetString) {
+      result = CharSetString;
+    }
+  }
+  return result;
+};
+pp$1.regexp_classString = function(state) {
+  var count2 = 0;
+  while (this.regexp_eatClassSetCharacter(state)) {
+    count2++;
+  }
+  return count2 === 1 ? CharSetOk : CharSetString;
+};
+pp$1.regexp_eatClassSetCharacter = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    92
+    /* \ */
+  )) {
+    if (this.regexp_eatCharacterEscape(state) || this.regexp_eatClassSetReservedPunctuator(state)) {
+      return true;
+    }
+    if (state.eat(
+      98
+      /* b */
+    )) {
+      state.lastIntValue = 8;
+      return true;
+    }
+    state.pos = start;
+    return false;
+  }
+  var ch = state.current();
+  if (ch < 0 || ch === state.lookahead() && isClassSetReservedDoublePunctuatorCharacter(ch)) {
+    return false;
+  }
+  if (isClassSetSyntaxCharacter(ch)) {
+    return false;
+  }
+  state.advance();
+  state.lastIntValue = ch;
+  return true;
+};
+function isClassSetReservedDoublePunctuatorCharacter(ch) {
+  return ch === 33 || ch >= 35 && ch <= 38 || ch >= 42 && ch <= 44 || ch === 46 || ch >= 58 && ch <= 64 || ch === 94 || ch === 96 || ch === 126;
+}
+function isClassSetSyntaxCharacter(ch) {
+  return ch === 40 || ch === 41 || ch === 45 || ch === 47 || ch >= 91 && ch <= 93 || ch >= 123 && ch <= 125;
+}
+pp$1.regexp_eatClassSetReservedPunctuator = function(state) {
+  var ch = state.current();
+  if (isClassSetReservedPunctuator(ch)) {
+    state.lastIntValue = ch;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+function isClassSetReservedPunctuator(ch) {
+  return ch === 33 || ch === 35 || ch === 37 || ch === 38 || ch === 44 || ch === 45 || ch >= 58 && ch <= 62 || ch === 64 || ch === 96 || ch === 126;
+}
+pp$1.regexp_eatClassControlLetter = function(state) {
+  var ch = state.current();
+  if (isDecimalDigit(ch) || ch === 95) {
+    state.lastIntValue = ch % 32;
+    state.advance();
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatHexEscapeSequence = function(state) {
+  var start = state.pos;
+  if (state.eat(
+    120
+    /* x */
+  )) {
+    if (this.regexp_eatFixedHexDigits(state, 2)) {
+      return true;
+    }
+    if (state.switchU) {
+      state.raise("Invalid escape");
+    }
+    state.pos = start;
+  }
+  return false;
+};
+pp$1.regexp_eatDecimalDigits = function(state) {
+  var start = state.pos;
+  var ch = 0;
+  state.lastIntValue = 0;
+  while (isDecimalDigit(ch = state.current())) {
+    state.lastIntValue = 10 * state.lastIntValue + (ch - 48);
+    state.advance();
+  }
+  return state.pos !== start;
+};
+function isDecimalDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+pp$1.regexp_eatHexDigits = function(state) {
+  var start = state.pos;
+  var ch = 0;
+  state.lastIntValue = 0;
+  while (isHexDigit(ch = state.current())) {
+    state.lastIntValue = 16 * state.lastIntValue + hexToInt(ch);
+    state.advance();
+  }
+  return state.pos !== start;
+};
+function isHexDigit(ch) {
+  return ch >= 48 && ch <= 57 || ch >= 65 && ch <= 70 || ch >= 97 && ch <= 102;
+}
+function hexToInt(ch) {
+  if (ch >= 65 && ch <= 70) {
+    return 10 + (ch - 65);
+  }
+  if (ch >= 97 && ch <= 102) {
+    return 10 + (ch - 97);
+  }
+  return ch - 48;
+}
+pp$1.regexp_eatLegacyOctalEscapeSequence = function(state) {
+  if (this.regexp_eatOctalDigit(state)) {
+    var n1 = state.lastIntValue;
+    if (this.regexp_eatOctalDigit(state)) {
+      var n2 = state.lastIntValue;
+      if (n1 <= 3 && this.regexp_eatOctalDigit(state)) {
+        state.lastIntValue = n1 * 64 + n2 * 8 + state.lastIntValue;
+      } else {
+        state.lastIntValue = n1 * 8 + n2;
+      }
+    } else {
+      state.lastIntValue = n1;
+    }
+    return true;
+  }
+  return false;
+};
+pp$1.regexp_eatOctalDigit = function(state) {
+  var ch = state.current();
+  if (isOctalDigit(ch)) {
+    state.lastIntValue = ch - 48;
+    state.advance();
+    return true;
+  }
+  state.lastIntValue = 0;
+  return false;
+};
+function isOctalDigit(ch) {
+  return ch >= 48 && ch <= 55;
+}
+pp$1.regexp_eatFixedHexDigits = function(state, length) {
+  var start = state.pos;
+  state.lastIntValue = 0;
+  for (var i = 0; i < length; ++i) {
+    var ch = state.current();
+    if (!isHexDigit(ch)) {
+      state.pos = start;
+      return false;
+    }
+    state.lastIntValue = 16 * state.lastIntValue + hexToInt(ch);
+    state.advance();
+  }
+  return true;
+};
+var Token = function Token2(p) {
+  this.type = p.type;
+  this.value = p.value;
+  this.start = p.start;
+  this.end = p.end;
+  if (p.options.locations) {
+    this.loc = new SourceLocation(p, p.startLoc, p.endLoc);
+  }
+  if (p.options.ranges) {
+    this.range = [p.start, p.end];
+  }
+};
+var pp = Parser.prototype;
+pp.next = function(ignoreEscapeSequenceInKeyword) {
+  if (!ignoreEscapeSequenceInKeyword && this.type.keyword && this.containsEsc) {
+    this.raiseRecoverable(this.start, "Escape sequence in keyword " + this.type.keyword);
+  }
+  if (this.options.onToken) {
+    this.options.onToken(new Token(this));
+  }
+  this.lastTokEnd = this.end;
+  this.lastTokStart = this.start;
+  this.lastTokEndLoc = this.endLoc;
+  this.lastTokStartLoc = this.startLoc;
+  this.nextToken();
+};
+pp.getToken = function() {
+  this.next();
+  return new Token(this);
+};
+if (typeof Symbol !== "undefined") {
+  pp[Symbol.iterator] = function() {
+    var this$1$1 = this;
+    return {
+      next: function() {
+        var token = this$1$1.getToken();
+        return {
+          done: token.type === types$1.eof,
+          value: token
+        };
+      }
+    };
+  };
+}
+pp.nextToken = function() {
+  var curContext = this.curContext();
+  if (!curContext || !curContext.preserveSpace) {
+    this.skipSpace();
+  }
+  this.start = this.pos;
+  if (this.options.locations) {
+    this.startLoc = this.curPosition();
+  }
+  if (this.pos >= this.input.length) {
+    return this.finishToken(types$1.eof);
+  }
+  if (curContext.override) {
+    return curContext.override(this);
+  } else {
+    this.readToken(this.fullCharCodeAtPos());
+  }
+};
+pp.readToken = function(code) {
+  if (isIdentifierStart(code, this.options.ecmaVersion >= 6) || code === 92) {
+    return this.readWord();
+  }
+  return this.getTokenFromCode(code);
+};
+pp.fullCharCodeAt = function(pos) {
+  var code = this.input.charCodeAt(pos);
+  if (code <= 55295 || code >= 56320) {
+    return code;
+  }
+  var next = this.input.charCodeAt(pos + 1);
+  return next <= 56319 || next >= 57344 ? code : (code << 10) + next - 56613888;
+};
+pp.fullCharCodeAtPos = function() {
+  return this.fullCharCodeAt(this.pos);
+};
+pp.skipBlockComment = function() {
+  var startLoc = this.options.onComment && this.curPosition();
+  var start = this.pos, end = this.input.indexOf("*/", this.pos += 2);
+  if (end === -1) {
+    this.raise(this.pos - 2, "Unterminated comment");
+  }
+  this.pos = end + 2;
+  if (this.options.locations) {
+    for (var nextBreak = void 0, pos = start; (nextBreak = nextLineBreak(this.input, pos, this.pos)) > -1; ) {
+      ++this.curLine;
+      pos = this.lineStart = nextBreak;
+    }
+  }
+  if (this.options.onComment) {
+    this.options.onComment(
+      true,
+      this.input.slice(start + 2, end),
+      start,
+      this.pos,
+      startLoc,
+      this.curPosition()
+    );
+  }
+};
+pp.skipLineComment = function(startSkip) {
+  var start = this.pos;
+  var startLoc = this.options.onComment && this.curPosition();
+  var ch = this.input.charCodeAt(this.pos += startSkip);
+  while (this.pos < this.input.length && !isNewLine(ch)) {
+    ch = this.input.charCodeAt(++this.pos);
+  }
+  if (this.options.onComment) {
+    this.options.onComment(
+      false,
+      this.input.slice(start + startSkip, this.pos),
+      start,
+      this.pos,
+      startLoc,
+      this.curPosition()
+    );
+  }
+};
+pp.skipSpace = function() {
+  loop: while (this.pos < this.input.length) {
+    var ch = this.input.charCodeAt(this.pos);
+    switch (ch) {
+      case 32:
+      case 160:
+        ++this.pos;
+        break;
+      case 13:
+        if (this.input.charCodeAt(this.pos + 1) === 10) {
+          ++this.pos;
+        }
+      case 10:
+      case 8232:
+      case 8233:
+        ++this.pos;
+        if (this.options.locations) {
+          ++this.curLine;
+          this.lineStart = this.pos;
+        }
+        break;
+      case 47:
+        switch (this.input.charCodeAt(this.pos + 1)) {
+          case 42:
+            this.skipBlockComment();
+            break;
+          case 47:
+            this.skipLineComment(2);
+            break;
+          default:
+            break loop;
+        }
+        break;
+      default:
+        if (ch > 8 && ch < 14 || ch >= 5760 && nonASCIIwhitespace.test(String.fromCharCode(ch))) {
+          ++this.pos;
+        } else {
+          break loop;
+        }
+    }
+  }
+};
+pp.finishToken = function(type, val) {
+  this.end = this.pos;
+  if (this.options.locations) {
+    this.endLoc = this.curPosition();
+  }
+  var prevType = this.type;
+  this.type = type;
+  this.value = val;
+  this.updateContext(prevType);
+};
+pp.readToken_dot = function() {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (next >= 48 && next <= 57) {
+    return this.readNumber(true);
+  }
+  var next2 = this.input.charCodeAt(this.pos + 2);
+  if (this.options.ecmaVersion >= 6 && next === 46 && next2 === 46) {
+    this.pos += 3;
+    return this.finishToken(types$1.ellipsis);
+  } else {
+    ++this.pos;
+    return this.finishToken(types$1.dot);
+  }
+};
+pp.readToken_slash = function() {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (this.exprAllowed) {
+    ++this.pos;
+    return this.readRegexp();
+  }
+  if (next === 61) {
+    return this.finishOp(types$1.assign, 2);
+  }
+  return this.finishOp(types$1.slash, 1);
+};
+pp.readToken_mult_modulo_exp = function(code) {
+  var next = this.input.charCodeAt(this.pos + 1);
+  var size = 1;
+  var tokentype = code === 42 ? types$1.star : types$1.modulo;
+  if (this.options.ecmaVersion >= 7 && code === 42 && next === 42) {
+    ++size;
+    tokentype = types$1.starstar;
+    next = this.input.charCodeAt(this.pos + 2);
+  }
+  if (next === 61) {
+    return this.finishOp(types$1.assign, size + 1);
+  }
+  return this.finishOp(tokentype, size);
+};
+pp.readToken_pipe_amp = function(code) {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (next === code) {
+    if (this.options.ecmaVersion >= 12) {
+      var next2 = this.input.charCodeAt(this.pos + 2);
+      if (next2 === 61) {
+        return this.finishOp(types$1.assign, 3);
+      }
+    }
+    return this.finishOp(code === 124 ? types$1.logicalOR : types$1.logicalAND, 2);
+  }
+  if (next === 61) {
+    return this.finishOp(types$1.assign, 2);
+  }
+  return this.finishOp(code === 124 ? types$1.bitwiseOR : types$1.bitwiseAND, 1);
+};
+pp.readToken_caret = function() {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (next === 61) {
+    return this.finishOp(types$1.assign, 2);
+  }
+  return this.finishOp(types$1.bitwiseXOR, 1);
+};
+pp.readToken_plus_min = function(code) {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (next === code) {
+    if (next === 45 && !this.inModule && this.input.charCodeAt(this.pos + 2) === 62 && (this.lastTokEnd === 0 || lineBreak.test(this.input.slice(this.lastTokEnd, this.pos)))) {
+      this.skipLineComment(3);
+      this.skipSpace();
+      return this.nextToken();
+    }
+    return this.finishOp(types$1.incDec, 2);
+  }
+  if (next === 61) {
+    return this.finishOp(types$1.assign, 2);
+  }
+  return this.finishOp(types$1.plusMin, 1);
+};
+pp.readToken_lt_gt = function(code) {
+  var next = this.input.charCodeAt(this.pos + 1);
+  var size = 1;
+  if (next === code) {
+    size = code === 62 && this.input.charCodeAt(this.pos + 2) === 62 ? 3 : 2;
+    if (this.input.charCodeAt(this.pos + size) === 61) {
+      return this.finishOp(types$1.assign, size + 1);
+    }
+    return this.finishOp(types$1.bitShift, size);
+  }
+  if (next === 33 && code === 60 && !this.inModule && this.input.charCodeAt(this.pos + 2) === 45 && this.input.charCodeAt(this.pos + 3) === 45) {
+    this.skipLineComment(4);
+    this.skipSpace();
+    return this.nextToken();
+  }
+  if (next === 61) {
+    size = 2;
+  }
+  return this.finishOp(types$1.relational, size);
+};
+pp.readToken_eq_excl = function(code) {
+  var next = this.input.charCodeAt(this.pos + 1);
+  if (next === 61) {
+    return this.finishOp(types$1.equality, this.input.charCodeAt(this.pos + 2) === 61 ? 3 : 2);
+  }
+  if (code === 61 && next === 62 && this.options.ecmaVersion >= 6) {
+    this.pos += 2;
+    return this.finishToken(types$1.arrow);
+  }
+  return this.finishOp(code === 61 ? types$1.eq : types$1.prefix, 1);
+};
+pp.readToken_question = function() {
+  var ecmaVersion = this.options.ecmaVersion;
+  if (ecmaVersion >= 11) {
+    var next = this.input.charCodeAt(this.pos + 1);
+    if (next === 46) {
+      var next2 = this.input.charCodeAt(this.pos + 2);
+      if (next2 < 48 || next2 > 57) {
+        return this.finishOp(types$1.questionDot, 2);
+      }
+    }
+    if (next === 63) {
+      if (ecmaVersion >= 12) {
+        var next2$1 = this.input.charCodeAt(this.pos + 2);
+        if (next2$1 === 61) {
+          return this.finishOp(types$1.assign, 3);
+        }
+      }
+      return this.finishOp(types$1.coalesce, 2);
+    }
+  }
+  return this.finishOp(types$1.question, 1);
+};
+pp.readToken_numberSign = function() {
+  var ecmaVersion = this.options.ecmaVersion;
+  var code = 35;
+  if (ecmaVersion >= 13) {
+    ++this.pos;
+    code = this.fullCharCodeAtPos();
+    if (isIdentifierStart(code, true) || code === 92) {
+      return this.finishToken(types$1.privateId, this.readWord1());
+    }
+  }
+  this.raise(this.pos, "Unexpected character '" + codePointToString(code) + "'");
+};
+pp.getTokenFromCode = function(code) {
+  switch (code) {
+    // The interpretation of a dot depends on whether it is followed
+    // by a digit or another two dots.
+    case 46:
+      return this.readToken_dot();
+    // Punctuation tokens.
+    case 40:
+      ++this.pos;
+      return this.finishToken(types$1.parenL);
+    case 41:
+      ++this.pos;
+      return this.finishToken(types$1.parenR);
+    case 59:
+      ++this.pos;
+      return this.finishToken(types$1.semi);
+    case 44:
+      ++this.pos;
+      return this.finishToken(types$1.comma);
+    case 91:
+      ++this.pos;
+      return this.finishToken(types$1.bracketL);
+    case 93:
+      ++this.pos;
+      return this.finishToken(types$1.bracketR);
+    case 123:
+      ++this.pos;
+      return this.finishToken(types$1.braceL);
+    case 125:
+      ++this.pos;
+      return this.finishToken(types$1.braceR);
+    case 58:
+      ++this.pos;
+      return this.finishToken(types$1.colon);
+    case 96:
+      if (this.options.ecmaVersion < 6) {
+        break;
+      }
+      ++this.pos;
+      return this.finishToken(types$1.backQuote);
+    case 48:
+      var next = this.input.charCodeAt(this.pos + 1);
+      if (next === 120 || next === 88) {
+        return this.readRadixNumber(16);
+      }
+      if (this.options.ecmaVersion >= 6) {
+        if (next === 111 || next === 79) {
+          return this.readRadixNumber(8);
+        }
+        if (next === 98 || next === 66) {
+          return this.readRadixNumber(2);
+        }
+      }
+    // Anything else beginning with a digit is an integer, octal
+    // number, or float.
+    case 49:
+    case 50:
+    case 51:
+    case 52:
+    case 53:
+    case 54:
+    case 55:
+    case 56:
+    case 57:
+      return this.readNumber(false);
+    // Quotes produce strings.
+    case 34:
+    case 39:
+      return this.readString(code);
+    // Operators are parsed inline in tiny state machines. '=' (61) is
+    // often referred to. `finishOp` simply skips the amount of
+    // characters it is given as second argument, and returns a token
+    // of the type given by its first argument.
+    case 47:
+      return this.readToken_slash();
+    case 37:
+    case 42:
+      return this.readToken_mult_modulo_exp(code);
+    case 124:
+    case 38:
+      return this.readToken_pipe_amp(code);
+    case 94:
+      return this.readToken_caret();
+    case 43:
+    case 45:
+      return this.readToken_plus_min(code);
+    case 60:
+    case 62:
+      return this.readToken_lt_gt(code);
+    case 61:
+    case 33:
+      return this.readToken_eq_excl(code);
+    case 63:
+      return this.readToken_question();
+    case 126:
+      return this.finishOp(types$1.prefix, 1);
+    case 35:
+      return this.readToken_numberSign();
+  }
+  this.raise(this.pos, "Unexpected character '" + codePointToString(code) + "'");
+};
+pp.finishOp = function(type, size) {
+  var str2 = this.input.slice(this.pos, this.pos + size);
+  this.pos += size;
+  return this.finishToken(type, str2);
+};
+pp.readRegexp = function() {
+  var escaped, inClass, start = this.pos;
+  for (; ; ) {
+    if (this.pos >= this.input.length) {
+      this.raise(start, "Unterminated regular expression");
+    }
+    var ch = this.input.charAt(this.pos);
+    if (lineBreak.test(ch)) {
+      this.raise(start, "Unterminated regular expression");
+    }
+    if (!escaped) {
+      if (ch === "[") {
+        inClass = true;
+      } else if (ch === "]" && inClass) {
+        inClass = false;
+      } else if (ch === "/" && !inClass) {
+        break;
+      }
+      escaped = ch === "\\";
+    } else {
+      escaped = false;
+    }
+    ++this.pos;
+  }
+  var pattern = this.input.slice(start, this.pos);
+  ++this.pos;
+  var flagsStart = this.pos;
+  var flags = this.readWord1();
+  if (this.containsEsc) {
+    this.unexpected(flagsStart);
+  }
+  var state = this.regexpState || (this.regexpState = new RegExpValidationState(this));
+  state.reset(start, pattern, flags);
+  this.validateRegExpFlags(state);
+  this.validateRegExpPattern(state);
+  var value = null;
+  try {
+    value = new RegExp(pattern, flags);
+  } catch (e) {
+  }
+  return this.finishToken(types$1.regexp, { pattern, flags, value });
+};
+pp.readInt = function(radix, len, maybeLegacyOctalNumericLiteral) {
+  var allowSeparators = this.options.ecmaVersion >= 12 && len === void 0;
+  var isLegacyOctalNumericLiteral = maybeLegacyOctalNumericLiteral && this.input.charCodeAt(this.pos) === 48;
+  var start = this.pos, total = 0, lastCode = 0;
+  for (var i = 0, e = len == null ? Infinity : len; i < e; ++i, ++this.pos) {
+    var code = this.input.charCodeAt(this.pos), val = void 0;
+    if (allowSeparators && code === 95) {
+      if (isLegacyOctalNumericLiteral) {
+        this.raiseRecoverable(this.pos, "Numeric separator is not allowed in legacy octal numeric literals");
+      }
+      if (lastCode === 95) {
+        this.raiseRecoverable(this.pos, "Numeric separator must be exactly one underscore");
+      }
+      if (i === 0) {
+        this.raiseRecoverable(this.pos, "Numeric separator is not allowed at the first of digits");
+      }
+      lastCode = code;
+      continue;
+    }
+    if (code >= 97) {
+      val = code - 97 + 10;
+    } else if (code >= 65) {
+      val = code - 65 + 10;
+    } else if (code >= 48 && code <= 57) {
+      val = code - 48;
+    } else {
+      val = Infinity;
+    }
+    if (val >= radix) {
+      break;
+    }
+    lastCode = code;
+    total = total * radix + val;
+  }
+  if (allowSeparators && lastCode === 95) {
+    this.raiseRecoverable(this.pos - 1, "Numeric separator is not allowed at the last of digits");
+  }
+  if (this.pos === start || len != null && this.pos - start !== len) {
+    return null;
+  }
+  return total;
+};
+function stringToNumber(str2, isLegacyOctalNumericLiteral) {
+  if (isLegacyOctalNumericLiteral) {
+    return parseInt(str2, 8);
+  }
+  return parseFloat(str2.replace(/_/g, ""));
+}
+function stringToBigInt(str2) {
+  if (typeof BigInt !== "function") {
+    return null;
+  }
+  return BigInt(str2.replace(/_/g, ""));
+}
+pp.readRadixNumber = function(radix) {
+  var start = this.pos;
+  this.pos += 2;
+  var val = this.readInt(radix);
+  if (val == null) {
+    this.raise(this.start + 2, "Expected number in radix " + radix);
+  }
+  if (this.options.ecmaVersion >= 11 && this.input.charCodeAt(this.pos) === 110) {
+    val = stringToBigInt(this.input.slice(start, this.pos));
+    ++this.pos;
+  } else if (isIdentifierStart(this.fullCharCodeAtPos())) {
+    this.raise(this.pos, "Identifier directly after number");
+  }
+  return this.finishToken(types$1.num, val);
+};
+pp.readNumber = function(startsWithDot) {
+  var start = this.pos;
+  if (!startsWithDot && this.readInt(10, void 0, true) === null) {
+    this.raise(start, "Invalid number");
+  }
+  var octal = this.pos - start >= 2 && this.input.charCodeAt(start) === 48;
+  if (octal && this.strict) {
+    this.raise(start, "Invalid number");
+  }
+  var next = this.input.charCodeAt(this.pos);
+  if (!octal && !startsWithDot && this.options.ecmaVersion >= 11 && next === 110) {
+    var val$1 = stringToBigInt(this.input.slice(start, this.pos));
+    ++this.pos;
+    if (isIdentifierStart(this.fullCharCodeAtPos())) {
+      this.raise(this.pos, "Identifier directly after number");
+    }
+    return this.finishToken(types$1.num, val$1);
+  }
+  if (octal && /[89]/.test(this.input.slice(start, this.pos))) {
+    octal = false;
+  }
+  if (next === 46 && !octal) {
+    ++this.pos;
+    this.readInt(10);
+    next = this.input.charCodeAt(this.pos);
+  }
+  if ((next === 69 || next === 101) && !octal) {
+    next = this.input.charCodeAt(++this.pos);
+    if (next === 43 || next === 45) {
+      ++this.pos;
+    }
+    if (this.readInt(10) === null) {
+      this.raise(start, "Invalid number");
+    }
+  }
+  if (isIdentifierStart(this.fullCharCodeAtPos())) {
+    this.raise(this.pos, "Identifier directly after number");
+  }
+  var val = stringToNumber(this.input.slice(start, this.pos), octal);
+  return this.finishToken(types$1.num, val);
+};
+pp.readCodePoint = function() {
+  var ch = this.input.charCodeAt(this.pos), code;
+  if (ch === 123) {
+    if (this.options.ecmaVersion < 6) {
+      this.unexpected();
+    }
+    var codePos = ++this.pos;
+    code = this.readHexChar(this.input.indexOf("}", this.pos) - this.pos);
+    ++this.pos;
+    if (code > 1114111) {
+      this.invalidStringToken(codePos, "Code point out of bounds");
+    }
+  } else {
+    code = this.readHexChar(4);
+  }
+  return code;
+};
+pp.readString = function(quote) {
+  var out = "", chunkStart = ++this.pos;
+  for (; ; ) {
+    if (this.pos >= this.input.length) {
+      this.raise(this.start, "Unterminated string constant");
+    }
+    var ch = this.input.charCodeAt(this.pos);
+    if (ch === quote) {
+      break;
+    }
+    if (ch === 92) {
+      out += this.input.slice(chunkStart, this.pos);
+      out += this.readEscapedChar(false);
+      chunkStart = this.pos;
+    } else if (ch === 8232 || ch === 8233) {
+      if (this.options.ecmaVersion < 10) {
+        this.raise(this.start, "Unterminated string constant");
+      }
+      ++this.pos;
+      if (this.options.locations) {
+        this.curLine++;
+        this.lineStart = this.pos;
+      }
+    } else {
+      if (isNewLine(ch)) {
+        this.raise(this.start, "Unterminated string constant");
+      }
+      ++this.pos;
+    }
+  }
+  out += this.input.slice(chunkStart, this.pos++);
+  return this.finishToken(types$1.string, out);
+};
+var INVALID_TEMPLATE_ESCAPE_ERROR = {};
+pp.tryReadTemplateToken = function() {
+  this.inTemplateElement = true;
+  try {
+    this.readTmplToken();
+  } catch (err) {
+    if (err === INVALID_TEMPLATE_ESCAPE_ERROR) {
+      this.readInvalidTemplateToken();
+    } else {
+      throw err;
+    }
+  }
+  this.inTemplateElement = false;
+};
+pp.invalidStringToken = function(position, message) {
+  if (this.inTemplateElement && this.options.ecmaVersion >= 9) {
+    throw INVALID_TEMPLATE_ESCAPE_ERROR;
+  } else {
+    this.raise(position, message);
+  }
+};
+pp.readTmplToken = function() {
+  var out = "", chunkStart = this.pos;
+  for (; ; ) {
+    if (this.pos >= this.input.length) {
+      this.raise(this.start, "Unterminated template");
+    }
+    var ch = this.input.charCodeAt(this.pos);
+    if (ch === 96 || ch === 36 && this.input.charCodeAt(this.pos + 1) === 123) {
+      if (this.pos === this.start && (this.type === types$1.template || this.type === types$1.invalidTemplate)) {
+        if (ch === 36) {
+          this.pos += 2;
+          return this.finishToken(types$1.dollarBraceL);
+        } else {
+          ++this.pos;
+          return this.finishToken(types$1.backQuote);
+        }
+      }
+      out += this.input.slice(chunkStart, this.pos);
+      return this.finishToken(types$1.template, out);
+    }
+    if (ch === 92) {
+      out += this.input.slice(chunkStart, this.pos);
+      out += this.readEscapedChar(true);
+      chunkStart = this.pos;
+    } else if (isNewLine(ch)) {
+      out += this.input.slice(chunkStart, this.pos);
+      ++this.pos;
+      switch (ch) {
+        case 13:
+          if (this.input.charCodeAt(this.pos) === 10) {
+            ++this.pos;
+          }
+        case 10:
+          out += "\n";
+          break;
+        default:
+          out += String.fromCharCode(ch);
+          break;
+      }
+      if (this.options.locations) {
+        ++this.curLine;
+        this.lineStart = this.pos;
+      }
+      chunkStart = this.pos;
+    } else {
+      ++this.pos;
+    }
+  }
+};
+pp.readInvalidTemplateToken = function() {
+  for (; this.pos < this.input.length; this.pos++) {
+    switch (this.input[this.pos]) {
+      case "\\":
+        ++this.pos;
+        break;
+      case "$":
+        if (this.input[this.pos + 1] !== "{") {
+          break;
+        }
+      // fall through
+      case "`":
+        return this.finishToken(types$1.invalidTemplate, this.input.slice(this.start, this.pos));
+      case "\r":
+        if (this.input[this.pos + 1] === "\n") {
+          ++this.pos;
+        }
+      // fall through
+      case "\n":
+      case "\u2028":
+      case "\u2029":
+        ++this.curLine;
+        this.lineStart = this.pos + 1;
+        break;
+    }
+  }
+  this.raise(this.start, "Unterminated template");
+};
+pp.readEscapedChar = function(inTemplate) {
+  var ch = this.input.charCodeAt(++this.pos);
+  ++this.pos;
+  switch (ch) {
+    case 110:
+      return "\n";
+    // 'n' -> '\n'
+    case 114:
+      return "\r";
+    // 'r' -> '\r'
+    case 120:
+      return String.fromCharCode(this.readHexChar(2));
+    // 'x'
+    case 117:
+      return codePointToString(this.readCodePoint());
+    // 'u'
+    case 116:
+      return "	";
+    // 't' -> '\t'
+    case 98:
+      return "\b";
+    // 'b' -> '\b'
+    case 118:
+      return "\v";
+    // 'v' -> '\u000b'
+    case 102:
+      return "\f";
+    // 'f' -> '\f'
+    case 13:
+      if (this.input.charCodeAt(this.pos) === 10) {
+        ++this.pos;
+      }
+    // '\r\n'
+    case 10:
+      if (this.options.locations) {
+        this.lineStart = this.pos;
+        ++this.curLine;
+      }
+      return "";
+    case 56:
+    case 57:
+      if (this.strict) {
+        this.invalidStringToken(
+          this.pos - 1,
+          "Invalid escape sequence"
+        );
+      }
+      if (inTemplate) {
+        var codePos = this.pos - 1;
+        this.invalidStringToken(
+          codePos,
+          "Invalid escape sequence in template string"
+        );
+      }
+    default:
+      if (ch >= 48 && ch <= 55) {
+        var octalStr = this.input.substr(this.pos - 1, 3).match(/^[0-7]+/)[0];
+        var octal = parseInt(octalStr, 8);
+        if (octal > 255) {
+          octalStr = octalStr.slice(0, -1);
+          octal = parseInt(octalStr, 8);
+        }
+        this.pos += octalStr.length - 1;
+        ch = this.input.charCodeAt(this.pos);
+        if ((octalStr !== "0" || ch === 56 || ch === 57) && (this.strict || inTemplate)) {
+          this.invalidStringToken(
+            this.pos - 1 - octalStr.length,
+            inTemplate ? "Octal literal in template string" : "Octal literal in strict mode"
+          );
+        }
+        return String.fromCharCode(octal);
+      }
+      if (isNewLine(ch)) {
+        if (this.options.locations) {
+          this.lineStart = this.pos;
+          ++this.curLine;
+        }
+        return "";
+      }
+      return String.fromCharCode(ch);
+  }
+};
+pp.readHexChar = function(len) {
+  var codePos = this.pos;
+  var n = this.readInt(16, len);
+  if (n === null) {
+    this.invalidStringToken(codePos, "Bad character escape sequence");
+  }
+  return n;
+};
+pp.readWord1 = function() {
+  this.containsEsc = false;
+  var word = "", first = true, chunkStart = this.pos;
+  var astral = this.options.ecmaVersion >= 6;
+  while (this.pos < this.input.length) {
+    var ch = this.fullCharCodeAtPos();
+    if (isIdentifierChar(ch, astral)) {
+      this.pos += ch <= 65535 ? 1 : 2;
+    } else if (ch === 92) {
+      this.containsEsc = true;
+      word += this.input.slice(chunkStart, this.pos);
+      var escStart = this.pos;
+      if (this.input.charCodeAt(++this.pos) !== 117) {
+        this.invalidStringToken(this.pos, "Expecting Unicode escape sequence \\uXXXX");
+      }
+      ++this.pos;
+      var esc2 = this.readCodePoint();
+      if (!(first ? isIdentifierStart : isIdentifierChar)(esc2, astral)) {
+        this.invalidStringToken(escStart, "Invalid Unicode escape");
+      }
+      word += codePointToString(esc2);
+      chunkStart = this.pos;
+    } else {
+      break;
+    }
+    first = false;
+  }
+  return word + this.input.slice(chunkStart, this.pos);
+};
+pp.readWord = function() {
+  var word = this.readWord1();
+  var type = types$1.name;
+  if (this.keywords.test(word)) {
+    type = keywords[word];
+  }
+  return this.finishToken(type, word);
+};
+var version2 = "8.16.0";
+Parser.acorn = {
+  Parser,
+  version: version2,
+  defaultOptions,
+  Position: Position2,
+  SourceLocation,
+  getLineInfo,
+  Node,
+  TokenType,
+  tokTypes: types$1,
+  keywordTypes: keywords,
+  TokContext,
+  tokContexts: types,
+  isIdentifierChar,
+  isIdentifierStart,
+  Token,
+  isNewLine,
+  lineBreak,
+  lineBreakG,
+  nonASCIIwhitespace
+};
+function parse6(input, options2) {
+  return Parser.parse(input, options2);
+}
+
+// packages/plugin-core/dist/done-gate-checkouts.js
+import { execFileSync as execFileSync2 } from "node:child_process";
+import { createReadStream, existsSync as existsSync3, realpathSync as realpathSync3 } from "node:fs";
+import path19 from "node:path";
+
+// packages/plugin-core/dist/edit-activity.js
+import { execSync } from "node:child_process";
+import { realpathSync as realpathSync2 } from "node:fs";
+import path18 from "node:path";
+import os15 from "node:os";
+
+// packages/plugin-core/dist/project-resolver.js
+import { existsSync, promises as fs12, readdirSync as readdirSync2, readFileSync as readFileSync4, lstatSync } from "node:fs";
+import path16 from "node:path";
+init_workspace_binding();
+
+// packages/plugin-core/dist/auto-bind.js
+init_workspace_binding();
+import { promises as fs11 } from "node:fs";
+import path15 from "node:path";
+
+// packages/plugin-core/dist/project-resolver.js
+init_companion_client();
+function checkpointRouteConfirmed(resolved, accountPinned) {
+  if (resolved.lookup_failed || resolved.server_failure || resolved.reason === "config")
+    return false;
+  return resolved.project_id ? !!resolved.account_id : accountPinned && !resolved.hasGitRemote;
+}
+var ALLOW_ACCOUNT_MISMATCH_ENV = "MEMLIN_ALLOW_ACCOUNT_MISMATCH";
+function allowAccountMismatch(env = process.env) {
+  const v = env[ALLOW_ACCOUNT_MISMATCH_ENV];
+  return v === "1" || v === "true" || v === "yes";
+}
+function accountBindingHazard(r, opts = {}) {
+  if (!r.hasGitRemote || !r.project_id) return "none";
+  if (r.reason === "local-path") return opts.allowMismatch ? "warn" : "block";
+  if (r.reason === "config") return "warn";
+  return "none";
+}
+async function resolveProject(api, cwd, configProjectId) {
+  const absCwd = path16.resolve(cwd);
+  const remotes = detectGitRemotes(cwd);
+  const hasGitRemote = remotes.length > 0;
+  let serverFailure;
+  let lookupFailed = false;
+  try {
+    const result = await api.resolveProject({
+      // Primary remote (back-compat with the single-remote server path).
+      git_remote: remotes[0] ?? null,
+      // All detected remotes — for the workspace-root-of-repos case, this is
+      // every sibling repo so the server resolves to the owning project.
+      git_remotes: remotes,
+      cwd: absCwd
+    });
+    if (result.project_id) {
+      return {
+        project_id: result.project_id,
+        project_name: result.name,
+        account_id: result.account_id,
+        reason: result.reason === "none" ? "config" : result.reason,
+        hasGitRemote,
+        enforce_done_deployed: result.enforce_done_deployed
+      };
+    }
+  } catch (e) {
+    lookupFailed = true;
+    serverFailure = summarizeBackendFailure(e) ?? void 0;
+  }
+  if (configProjectId) {
+    const localBinding = await findWorkspaceBinding(absCwd).catch(() => null);
+    if (localBinding?.binding.project_id === configProjectId) {
+      return {
+        project_id: configProjectId,
+        project_name: null,
+        account_id: null,
+        reason: "config",
+        hasGitRemote,
+        server_failure: serverFailure,
+        ...lookupFailed ? { lookup_failed: true } : {}
+      };
+    }
+  }
+  return {
+    project_id: null,
+    project_name: null,
+    account_id: null,
+    reason: "none",
+    hasGitRemote,
+    server_failure: serverFailure,
+    ...lookupFailed ? { lookup_failed: true } : {}
+  };
+}
+function readGitRemote(cwd) {
+  const read2 = (file2) => {
+    const stat = lstatSync(file2);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024)
+      throw new Error("Unsupported Git metadata");
+    return readFileSync4(file2, "utf8");
+  };
+  try {
+    let root = path16.resolve(cwd);
+    for (; ; ) {
+      const marker = path16.join(root, ".git");
+      if (existsSync(marker)) {
+        const info = lstatSync(marker);
+        if (info.isSymbolicLink()) return null;
+        let directory = marker;
+        if (info.isFile()) {
+          const match = /^gitdir:\s*(.+)$/m.exec(read2(marker));
+          if (!match) return null;
+          directory = path16.resolve(root, match[1].trim());
+        }
+        const common2 = path16.join(directory, "commondir");
+        if (existsSync(common2)) directory = path16.resolve(directory, read2(common2).trim());
+        let origin = false;
+        for (const line of read2(path16.join(directory, "config")).split(/\r?\n/)) {
+          if (/^\s*\[/.test(line)) origin = /^\s*\[remote\s+"origin"\]\s*(?:[#;].*)?$/.test(line);
+          else if (origin) {
+            const match = /^\s*url\s*=\s*(.*?)\s*$/.exec(line);
+            if (match) return normalizeGitRemote(match[1].replace(/^"(.*)"$/, "$1"));
+          }
+        }
+        return null;
+      }
+      const parent = path16.dirname(root);
+      if (parent === root) return null;
+      root = parent;
+    }
+  } catch {
+    return null;
+  }
+}
+var MAX_WORKSPACE_SCAN = 64;
+function detectGitRemotes(cwd) {
+  const enclosing = readGitRemote(cwd);
+  if (enclosing) return [enclosing];
+  const out = [];
+  try {
+    let scanned = 0;
+    for (const entry of readdirSync2(cwd, { withFileTypes: true })) {
+      if (scanned >= MAX_WORKSPACE_SCAN) break;
+      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") {
+        continue;
+      }
+      scanned++;
+      const child = path16.join(cwd, entry.name);
+      if (!existsSync(path16.join(child, ".git"))) continue;
+      const remote = readGitRemote(child);
+      if (remote && !out.includes(remote)) out.push(remote);
+    }
+  } catch {
+  }
+  return out;
+}
+function isWorkspaceActive(input) {
+  return Boolean(input.resolvedProjectId) || input.workspaceBound;
+}
+function effectiveAccountId(input) {
+  return input.resolvedAccountId ?? input.configAccountId;
+}
+
+// packages/plugin-core/dist/edit-broker-local.js
+import crypto4 from "node:crypto";
+import {
+  closeSync as closeSync2,
+  existsSync as existsSync2,
+  mkdirSync as mkdirSync2,
+  openSync as openSync2,
+  readFileSync as readFileSync5,
+  realpathSync,
+  renameSync as renameSync2,
+  rmSync,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import os14 from "node:os";
+import path17 from "node:path";
 import { execFileSync } from "node:child_process";
-import { promises as fs8 } from "node:fs";
-import path12 from "node:path";
+
+// packages/plugin-core/dist/edit-activity.js
+var EDIT_TOOLS = /* @__PURE__ */ new Set([
+  "edit",
+  "write",
+  "multiedit",
+  "notebookedit",
+  "editnotebook",
+  "replace_file_content",
+  "multi_replace_file_content",
+  "write_to_file"
+]);
+var APPLY_PATCH_TOOLS = /* @__PURE__ */ new Set(["applypatch", "apply_patch"]);
+var SHELL_TOOLS = /* @__PURE__ */ new Set(["bash", "shell", "powershell", "run_command"]);
+function normalizedTool(toolName) {
+  return toolName.replace(/[^A-Za-z_]/g, "").toLowerCase();
+}
+function editedPathsFromHook(toolName, toolInput) {
+  if (!toolName || !toolInput) return [];
+  const tool = normalizedTool(toolName);
+  if (APPLY_PATCH_TOOLS.has(tool) || SHELL_TOOLS.has(tool)) {
+    const patch = [
+      toolInput.patch,
+      toolInput.input,
+      toolInput.content,
+      SHELL_TOOLS.has(tool) ? toolInput.command ?? toolInput.CommandLine : null
+    ].find(
+      (value) => typeof value === "string"
+    );
+    if (!patch || SHELL_TOOLS.has(tool) && !/\b(?:apply_patch|git\s+apply|patch)\b/i.test(patch)) {
+      return [];
+    }
+    return [
+      ...new Set(
+        [...patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map((match) => match[1]?.trim()).filter((value) => Boolean(value))
+      )
+    ];
+  }
+  if (!EDIT_TOOLS.has(tool)) return [];
+  const p = typeof toolInput.file_path === "string" && toolInput.file_path || typeof toolInput.notebook_path === "string" && toolInput.notebook_path || typeof toolInput.TargetFile === "string" && toolInput.TargetFile || typeof toolInput.target_file === "string" && toolInput.target_file || null;
+  return p ? [p] : [];
+}
+
+// packages/plugin-core/dist/done-gate-checkouts.js
+function literal3(node) {
+  const value = node;
+  if (value?.type === "Literal" && typeof value.value === "string") return value.value;
+  if (value?.type === "TemplateLiteral" && value.expressions?.length === 0) {
+    return value.quasis?.[0]?.value?.cooked;
+  }
+  return void 0;
+}
+function toolDeliveryLocations(name, input, cwd) {
+  const tool = name.split(".").at(-1)?.toLowerCase() ?? "";
+  const data2 = typeof input === "object" && input ? input : {};
+  const directory = typeof data2.workdir === "string" ? data2.workdir : typeof data2.cwd === "string" ? data2.cwd : cwd;
+  const files = editedPathsFromHook(tool, typeof input === "string" ? { input } : data2);
+  const locations = files.map((file2) => ({ path: path19.resolve(directory, file2), file: true }));
+  if (["exec_command", "shell_command", "bash", "shell", "run_command"].includes(tool)) {
+    const command = data2.cmd ?? data2.command ?? data2.CommandLine;
+    if (typeof command === "string") {
+      const gitMutation = /^\s*git\s+(?:-C\s+("[^"$`]+"|'[^']+'|[^\s$`;&|]+)\s+)?(?:add|commit|merge|cherry-pick|rebase|am|apply|reset|checkout|switch)\b/g;
+      for (const match of command.matchAll(gitMutation)) {
+        const argument = match[1]?.replace(/^(['"])(.*)\1$/, "$2");
+        locations.push({ path: path19.resolve(directory, argument || "."), file: false });
+      }
+    }
+  }
+  return locations;
+}
+function codeDeliveryLocations(code, cwd) {
+  if (code.length > 512 * 1024) return [];
+  try {
+    const program = parse6(code, { ecmaVersion: "latest", sourceType: "module" });
+    const constants4 = /* @__PURE__ */ new Map();
+    for (const statement of program.body) {
+      if (statement.type !== "VariableDeclaration" || statement.kind !== "const") continue;
+      for (const declaration of statement.declarations) {
+        const value = literal3(declaration.init);
+        if (declaration.id.type === "Identifier" && value !== void 0)
+          constants4.set(declaration.id.name, value);
+      }
+    }
+    const valueOf = (node) => node?.type === "Identifier" ? constants4.get(String(node.name)) : literal3(node);
+    const pending = [program];
+    const locations = [];
+    for (let visited = 0; pending.length && visited < 5e4; visited++) {
+      const node = pending.pop();
+      if (!node || typeof node !== "object") continue;
+      if (node.type === "VariableDeclarator" && node.id?.name === "tools") return [];
+      if (node.type === "AssignmentExpression" && node.left?.name === "tools") return [];
+      if ([
+        "FunctionDeclaration",
+        "FunctionExpression",
+        "ArrowFunctionExpression",
+        "IfStatement",
+        "ConditionalExpression",
+        "SwitchStatement",
+        "TryStatement",
+        "ForStatement",
+        "ForInStatement",
+        "ForOfStatement",
+        "WhileStatement",
+        "DoWhileStatement",
+        "LogicalExpression",
+        "BlockStatement"
+      ].includes(String(node.type)))
+        continue;
+      if (node.type === "CallExpression") {
+        const callee = node.callee;
+        const owner = callee?.object;
+        const method = callee?.property;
+        if (callee?.type === "MemberExpression" && owner?.type === "Identifier" && owner.name === "tools" && callee.computed === false && typeof method?.name === "string") {
+          const argument = node.arguments?.[0];
+          const text2 = valueOf(argument);
+          const input = {};
+          if (argument?.type === "ObjectExpression") {
+            for (const property of argument.properties) {
+              const key = property.key;
+              const name = key?.type === "Identifier" ? key.name : literal3(key);
+              const value = valueOf(property.value);
+              if (property.type === "Property" && property.computed === false && typeof name === "string" && value !== void 0)
+                input[name] = value;
+            }
+          }
+          locations.push(...toolDeliveryLocations(method.name, text2 ?? input, cwd));
+        }
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value))
+          pending.push(...value.filter((item) => item && typeof item === "object"));
+        else if (value && typeof value === "object") pending.push(value);
+      }
+    }
+    return pending.length ? [] : locations;
+  } catch {
+    return [];
+  }
+}
+function eventDeliveryLocations(event, cwd) {
+  const row = event;
+  const locations = [];
+  if (row.message?.role === "assistant" && Array.isArray(row.message.content)) {
+    for (const block of row.message.content) {
+      if (block?.type === "tool_use" && typeof block.name === "string")
+        locations.push(...toolDeliveryLocations(block.name, block.input, cwd));
+    }
+  }
+  const payload = row.payload;
+  if (row.type === "response_item" && typeof payload?.name === "string") {
+    if (payload.type === "function_call" && typeof payload.arguments === "string") {
+      try {
+        locations.push(...toolDeliveryLocations(payload.name, JSON.parse(payload.arguments), cwd));
+      } catch {
+      }
+    } else if (payload.type === "custom_tool_call" && typeof payload.input === "string") {
+      locations.push(
+        ...payload.name.split(".").at(-1) === "exec" ? codeDeliveryLocations(payload.input, cwd) : toolDeliveryLocations(payload.name, payload.input, cwd)
+      );
+    }
+  }
+  return locations;
+}
+async function transcriptDeliveryLocations(file2, cwd) {
+  const locations = /* @__PURE__ */ new Map();
+  const stream = createReadStream(file2, { encoding: "utf8", highWaterMark: 64 * 1024 });
+  let pending = "";
+  let skipping = false;
+  let complete = true;
+  let bytes = 0;
+  const toolRecord = /"type"\s*:\s*"(?:function_call|custom_tool_call|tool_use)"/;
+  const consume = (line) => {
+    if (!toolRecord.test(line)) return;
+    try {
+      for (const location of eventDeliveryLocations(JSON.parse(line), cwd)) {
+        locations.set(`${location.file}:${location.path}`, location);
+        if (locations.size > 512) {
+          complete = false;
+          return;
+        }
+      }
+    } catch {
+      complete = false;
+    }
+  };
+  try {
+    for await (const chunk of stream) {
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 256 * 1024 * 1024 || !complete) {
+        complete = false;
+        break;
+      }
+      for (const [index, part] of chunk.split("\n").entries()) {
+        if (index > 0) {
+          if (!skipping) consume(pending);
+          pending = "";
+          skipping = false;
+        }
+        if (!skipping) {
+          pending += part;
+          if (pending.length > 1024 * 1024) {
+            if (toolRecord.test(pending)) complete = false;
+            pending = "";
+            skipping = true;
+          }
+        }
+      }
+    }
+    if (!skipping) consume(pending);
+  } catch {
+    complete = false;
+  } finally {
+    stream.destroy();
+  }
+  return { locations: [...locations.values()], complete };
+}
+function git(args, cwd) {
+  try {
+    return execFileSync2("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 1e3
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+function repositoryRemote(cwd) {
+  return normalizeGitRemote(git(["remote", "get-url", "origin"], cwd));
+}
+function commonDirectory(cwd) {
+  const common2 = git(["rev-parse", "--git-common-dir"], cwd);
+  try {
+    return common2 ? realpathSync3(path19.resolve(cwd, common2)) : null;
+  } catch {
+    return null;
+  }
+}
+function deliveryCheckouts(cwd, locations, complete) {
+  const fallback = git(["rev-parse", "--show-toplevel"], cwd) || cwd;
+  const origin = repositoryRemote(fallback);
+  const common2 = commonDirectory(fallback);
+  const roots = /* @__PURE__ */ new Set();
+  const directories = /* @__PURE__ */ new Map();
+  const related = /* @__PURE__ */ new Map([[fallback, true]]);
+  if (!complete) return [fallback];
+  const unique = new Map(
+    locations.map((location) => [`${location.file}:${location.path}`, location])
+  );
+  if (unique.size > 512) return [fallback];
+  for (const location of unique.values()) {
+    let dir = location.file ? path19.dirname(location.path) : location.path;
+    while (!existsSync3(dir) && path19.dirname(dir) !== dir) dir = path19.dirname(dir);
+    if (!directories.has(dir)) directories.set(dir, git(["rev-parse", "--show-toplevel"], dir));
+    const root = directories.get(dir);
+    if (!root) continue;
+    if (location.file && git(["check-ignore", "--", location.path], root)) continue;
+    if (!related.has(root))
+      related.set(
+        root,
+        Boolean(common2 && commonDirectory(root) === common2) || Boolean(origin && repositoryRemote(root) === origin)
+      );
+    if (!related.get(root)) continue;
+    roots.add(root);
+    if (roots.size > 16) return [fallback];
+  }
+  return roots.size ? [...roots] : [fallback];
+}
+
+// packages/plugin-core/dist/done-gate.js
 var CLAIM = /\bit'?s (now )?(live|deployed|done|fixed|shipped)\b|\bnow live\b|\bis live\b|\bis deployed\b|\bdeployed to prod\b|\ball done\b|\bfully (fixed|working|deployed|shipped)\b|\bfix(ed)? (and|&) deployed\b|\bmerged (and|&) deployed\b|(^|\n)\s*[-*•\s]*(done|deployed|shipped|fixed)\b|✅/i;
 var HARD = /(^|\n)\s*[-*✅•\s]*\s*(fixed|deployed|shipped|done)\b[.! ]*\s*$/im;
 var HONEST = /not (yet )?(live|merged|deployed|shipped)|isn'?t (live|merged|deployed|shipped)|remaining step|next step (is|to)|not on main|still on (the |a )?(feature )?branch|needs? (to be )?merg|to be merged|before (this|it) is live|to make (it|this) live|awaiting (merge|deploy)|hold(ing)? the merge/i;
@@ -29704,11 +36763,11 @@ function isOff(v) {
   return s === "off" || s === "0" || s === "false" || s === "no";
 }
 async function readMarker(cwd) {
-  let dir = path12.resolve(cwd);
+  let dir = path20.resolve(cwd);
   for (let i = 0; i < 40; i += 1) {
-    const file2 = path12.join(dir, ".memlin", "enforce-done-deployed.json");
+    const file2 = path20.join(dir, ".memlin", "enforce-done-deployed.json");
     try {
-      const raw = await fs8.readFile(file2, "utf8");
+      const raw = await fs13.readFile(file2, "utf8");
       const parsed = JSON.parse(raw);
       const deploymentEvidence = Array.isArray(parsed.deploymentEvidence) ? parsed.deploymentEvidence.filter(
         (item) => item && typeof item.name === "string" && typeof item.tag === "string" && Array.isArray(item.paths) && item.paths.every((p) => typeof p === "string" && p.length > 0)
@@ -29721,7 +36780,7 @@ async function readMarker(cwd) {
       };
     } catch {
     }
-    const parent = path12.dirname(dir);
+    const parent = path20.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -29763,16 +36822,18 @@ function contentText(content) {
 }
 var MAX_DONE_GATE_TAIL_BYTES = 4 * 1024 * 1024;
 var DONE_GATE_HEAD_BYTES = 64 * 1024;
-async function readTranscript(transcriptPath) {
+async function readTranscript(transcriptPath, cwd) {
   let raw;
+  let complete = true;
   let handle;
   try {
-    handle = await fs8.open(transcriptPath, "r");
+    handle = await fs13.open(transcriptPath, "r");
     const stat = await handle.stat();
     if (!stat.isFile()) return null;
     if (stat.size <= MAX_DONE_GATE_TAIL_BYTES) {
       raw = await handle.readFile({ encoding: "utf8" });
     } else {
+      complete = false;
       const headBuf = Buffer.alloc(DONE_GATE_HEAD_BYTES);
       const { bytesRead: headRead } = await handle.read(headBuf, 0, DONE_GATE_HEAD_BYTES, 0);
       const headChunk = headBuf.subarray(0, headRead).toString("utf8");
@@ -29801,6 +36862,7 @@ ${tailLines}`;
   let lastAssistantText = "";
   const userTexts = [];
   let baselineCommit = null;
+  let locations = [];
   for (const line of raw.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -29816,6 +36878,7 @@ ${tailLines}`;
       if (typeof commit === "string" && commit) baselineCommit = commit;
     }
     const msg = row.message;
+    if (complete) locations.push(...eventDeliveryLocations(ev, cwd));
     if (msg?.role === "assistant") {
       const chunk = contentText(msg.content);
       if (chunk.trim()) lastAssistantText = chunk;
@@ -29833,11 +36896,12 @@ ${tailLines}`;
       if (chunk.trim()) userTexts.push(chunk);
     }
   }
-  return { lastAssistantText, userTexts, baselineCommit };
+  if (!complete) ({ locations, complete } = await transcriptDeliveryLocations(transcriptPath, cwd));
+  return { lastAssistantText, userTexts, baselineCommit, locations, complete };
 }
-function git(args, cwd) {
+function git2(args, cwd) {
   try {
-    return execFileSync("git", args, {
+    return execFileSync3("git", args, {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -29855,7 +36919,7 @@ function mergedIntoBase(base, cwd) {
   const branch = base.slice(slash + 1);
   if (!gitOk(["remote", "get-url", remote], cwd)) return false;
   try {
-    execFileSync("git", ["fetch", "--quiet", "--no-tags", remote, branch], {
+    execFileSync3("git", ["fetch", "--quiet", "--no-tags", remote, branch], {
       cwd,
       stdio: ["ignore", "ignore", "ignore"],
       timeout: 1e4
@@ -29867,7 +36931,7 @@ function mergedIntoBase(base, cwd) {
 }
 function gitOk(args, cwd) {
   try {
-    execFileSync("git", args, {
+    execFileSync3("git", args, {
       cwd,
       stdio: ["ignore", "ignore", "ignore"],
       timeout: 5e3
@@ -29879,7 +36943,7 @@ function gitOk(args, cwd) {
 }
 function changedPathsSince(baseline, cwd) {
   if (!baseline || !gitOk(["rev-parse", "--verify", `${baseline}^{commit}`], cwd)) return null;
-  const output = git(["diff", "--name-only", `${baseline}..HEAD`], cwd);
+  const output = git2(["diff", "--name-only", `${baseline}..HEAD`], cwd);
   return output === null ? null : output.split("\n").map((p) => p.trim()).filter(Boolean);
 }
 function changedEvidencePaths(evidence, cwd) {
@@ -29889,7 +36953,7 @@ function changedEvidencePaths(evidence, cwd) {
       for (const prefix of item.paths) paths.add(prefix);
       continue;
     }
-    const output = git(["diff", "--name-only", `${item.tag}...HEAD`, "--", ...item.paths], cwd);
+    const output = git2(["diff", "--name-only", `${item.tag}...HEAD`, "--", ...item.paths], cwd);
     for (const file2 of output?.split("\n") ?? []) {
       if (file2.trim()) paths.add(file2.trim());
     }
@@ -29924,6 +36988,30 @@ function strictBlock(reasons, base) {
     reason: "HOLD \u2014 this session has an unfinished delivery obligation: " + reasons.join("; ") + `. Commit it and merge it into ${base}. If production evidence is behind, say so. Do not start a deploy from this hold. Merging does not deploy, and a ship runs only when the user asked to deploy that service. Only the user may cancel the requirement or disable the gate.`
   };
 }
+function checkoutReasons(cfg, snapshot, cwd, strict, selectedCheckout = false) {
+  if (!gitOk(["rev-parse", "--verify", cfg.base], cwd)) {
+    return strict || selectedCheckout ? [`the configured base ref ${cfg.base} is unavailable`] : [];
+  }
+  const branchOutput = git2(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
+  const branch = branchOutput || "HEAD";
+  const status = git2(["status", "--porcelain"], cwd);
+  const merged = mergedIntoBase(cfg.base, cwd);
+  const onMain = branch === "main" || branch === "master";
+  const unpushed = onMain && Boolean(git2(["rev-list", `${cfg.base}..HEAD`], cwd));
+  const reasons = [];
+  if (!merged) reasons.push(`HEAD (${branch}) is not merged into ${cfg.base}`);
+  if ((strict || selectedCheckout) && branchOutput === null)
+    reasons.push("the current Git branch could not be inspected");
+  if ((strict || selectedCheckout) && status === null)
+    reasons.push("the working tree could not be inspected");
+  if (status) reasons.push("the working tree has uncommitted changes");
+  if (unpushed) reasons.push(`there are unpushed commits (${cfg.base}..HEAD)`);
+  if (strict) {
+    const scopedPaths = changedPathsSince(snapshot.baselineCommit, cwd) ?? changedEvidencePaths(cfg.deploymentEvidence, cwd);
+    reasons.push(...pendingDeploymentEvidence(cfg.deploymentEvidence, scopedPaths, cwd));
+  }
+  return reasons;
+}
 async function enforceDoneMeansDeployed(payload) {
   let strictConfig = null;
   try {
@@ -29933,35 +37021,26 @@ async function enforceDoneMeansDeployed(payload) {
     strictConfig = cfg.strict ? cfg : null;
     const transcript = payload.transcript_path;
     if (!transcript) {
-      return cfg.strict ? strictBlock(["the host supplied no transcript, so completion cannot be verified"], cfg.base) : null;
+      return cfg.strict ? strictBlock(
+        ["the host supplied no transcript, so completion cannot be verified"],
+        cfg.base
+      ) : null;
     }
-    const snapshot = await readTranscript(transcript);
+    const snapshot = await readTranscript(transcript, cwd);
     if (!snapshot) {
-      return cfg.strict ? strictBlock(["the transcript could not be read, so completion cannot be verified"], cfg.base) : null;
+      return cfg.strict ? strictBlock(
+        ["the transcript could not be read, so completion cannot be verified"],
+        cfg.base
+      ) : null;
     }
-    const text2 = snapshot.lastAssistantText;
-    const deliveryRequested = snapshot.userTexts.some((userText) => DELIVERY_REQUEST.test(userText));
+    const text2 = payload.last_assistant_message?.trim() || snapshot.lastAssistantText;
+    const deliveryRequested = snapshot.userTexts.some(
+      (userText) => DELIVERY_REQUEST.test(userText)
+    );
     if (cfg.strict && deliveryRequested) {
-      const why2 = [];
-      if (!gitOk(["rev-parse", "--verify", cfg.base], cwd)) {
-        why2.push(`the configured base ref ${cfg.base} is unavailable`);
-        return strictBlock(why2, cfg.base);
-      }
-      const branchOutput = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
-      const branch2 = branchOutput || "HEAD";
-      const status = git(["status", "--porcelain"], cwd);
-      const dirty2 = Boolean(status);
-      const merged2 = mergedIntoBase(cfg.base, cwd);
-      const onMain2 = branch2 === "main" || branch2 === "master";
-      const unpushed2 = onMain2 ? Boolean(git(["rev-list", `${cfg.base}..HEAD`], cwd)) : false;
-      if (!merged2) why2.push(`HEAD (${branch2}) is not merged into ${cfg.base}`);
-      if (branchOutput === null) why2.push("the current Git branch could not be inspected");
-      if (status === null) why2.push("the working tree could not be inspected");
-      if (dirty2) why2.push("the working tree has uncommitted changes");
-      if (unpushed2) why2.push(`there are unpushed commits (${cfg.base}..HEAD)`);
-      const changedPaths = changedPathsSince(snapshot.baselineCommit, cwd);
-      const scopedPaths = changedPaths ?? changedEvidencePaths(cfg.deploymentEvidence, cwd);
-      why2.push(...pendingDeploymentEvidence(cfg.deploymentEvidence, scopedPaths, cwd));
+      const why2 = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete).flatMap(
+        (root) => checkoutReasons(cfg, snapshot, root, true).map((reason2) => `${root}: ${reason2}`)
+      );
       if (why2.length > 0) return strictBlock(why2, cfg.base);
       return null;
     }
@@ -29970,18 +37049,13 @@ async function enforceDoneMeansDeployed(payload) {
     if (HONEST.test(text2)) return null;
     if (OVERRIDE.test(text2)) return null;
     if (!CLAIM.test(text2) && !HARD.test(text2)) return null;
-    if (!gitOk(["rev-parse", "--verify", cfg.base], cwd)) return null;
-    const branch = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd) || "HEAD";
-    const dirty = Boolean(git(["status", "--porcelain"], cwd));
-    const merged = mergedIntoBase(cfg.base, cwd);
-    const onMain = branch === "main" || branch === "master";
-    const unpushed = onMain ? Boolean(git(["rev-list", `${cfg.base}..HEAD`], cwd)) : false;
-    const live = merged && !dirty && !unpushed;
-    if (live) return null;
-    const why = [];
-    if (!merged) why.push(`HEAD (${branch}) is not merged into ${cfg.base}`);
-    if (dirty) why.push("the working tree has uncommitted changes");
-    if (unpushed) why.push(`there are unpushed commits (${cfg.base}..HEAD)`);
+    const startingRoot = git2(["rev-parse", "--show-toplevel"], cwd) || cwd;
+    const why = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete).flatMap(
+      (root) => checkoutReasons(cfg, snapshot, root, false, root !== startingRoot).map(
+        (reason2) => `${root}: ${reason2}`
+      )
+    );
+    if (why.length === 0) return null;
     const reason = "HOLD \u2014 the last message claims the work is done, fixed, or deployed, but git disagrees: " + why.join("; ") + `. On this project "done" means committed and merged into ${cfg.base}. Merging does not deploy. Do not start a deploy from this hold. A ship runs only when the user asked to deploy that service. Report the state as committed, merged, or not merged. Do not call it deployed or live unless a deploy script finished and its gates passed.
 Override (deliberate): include [skip-done-gate] in your message to ship-anyway this once, or disable the gate entirely with MEMLIN_DONE_GATE=off (or set "enabled": false in .memlin/enforce-done-deployed.json). The gate is opt-in and read-only \u2014 it never edits your files.`;
     return { decision: "block", reason };
@@ -29997,162 +37071,19 @@ Override (deliberate): include [skip-done-gate] in your message to ship-anyway t
 }
 
 // packages/plugin-core/dist/heartbeat.js
-import crypto4 from "node:crypto";
-import { promises as fs11 } from "node:fs";
-import os11 from "node:os";
-import path15 from "node:path";
-
-// packages/plugin-core/dist/project-resolver.js
-import { existsSync, promises as fs10, readdirSync, readFileSync as readFileSync3, lstatSync } from "node:fs";
-import path14 from "node:path";
-init_workspace_binding();
-
-// packages/plugin-core/dist/auto-bind.js
-init_workspace_binding();
-import { promises as fs9 } from "node:fs";
-import path13 from "node:path";
-
-// packages/plugin-core/dist/project-resolver.js
-init_companion_client();
-var ALLOW_ACCOUNT_MISMATCH_ENV = "MEMLIN_ALLOW_ACCOUNT_MISMATCH";
-function allowAccountMismatch(env = process.env) {
-  const v = env[ALLOW_ACCOUNT_MISMATCH_ENV];
-  return v === "1" || v === "true" || v === "yes";
-}
-function accountBindingHazard(r, opts = {}) {
-  if (!r.hasGitRemote || !r.project_id) return "none";
-  if (r.reason === "local-path") return opts.allowMismatch ? "warn" : "block";
-  if (r.reason === "config") return "warn";
-  return "none";
-}
-async function resolveProject(api, cwd, configProjectId) {
-  const absCwd = path14.resolve(cwd);
-  const remotes = detectGitRemotes(cwd);
-  const hasGitRemote = remotes.length > 0;
-  let serverFailure;
-  try {
-    const result = await api.resolveProject({
-      // Primary remote (back-compat with the single-remote server path).
-      git_remote: remotes[0] ?? null,
-      // All detected remotes — for the workspace-root-of-repos case, this is
-      // every sibling repo so the server resolves to the owning project.
-      git_remotes: remotes,
-      cwd: absCwd
-    });
-    if (result.project_id) {
-      return {
-        project_id: result.project_id,
-        project_name: result.name,
-        account_id: result.account_id,
-        reason: result.reason === "none" ? "config" : result.reason,
-        hasGitRemote,
-        enforce_done_deployed: result.enforce_done_deployed
-      };
-    }
-  } catch (e) {
-    serverFailure = summarizeBackendFailure(e) ?? void 0;
-  }
-  if (configProjectId) {
-    const localBinding = await findWorkspaceBinding(absCwd).catch(() => null);
-    if (localBinding?.binding.project_id === configProjectId) {
-      return {
-        project_id: configProjectId,
-        project_name: null,
-        account_id: null,
-        reason: "config",
-        hasGitRemote,
-        server_failure: serverFailure
-      };
-    }
-  }
-  return {
-    project_id: null,
-    project_name: null,
-    account_id: null,
-    reason: "none",
-    hasGitRemote,
-    server_failure: serverFailure
-  };
-}
-function readGitRemote(cwd) {
-  const read = (file2) => {
-    const stat = lstatSync(file2);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024)
-      throw new Error("Unsupported Git metadata");
-    return readFileSync3(file2, "utf8");
-  };
-  try {
-    let root = path14.resolve(cwd);
-    for (; ; ) {
-      const marker = path14.join(root, ".git");
-      if (existsSync(marker)) {
-        const info = lstatSync(marker);
-        if (info.isSymbolicLink()) return null;
-        let directory = marker;
-        if (info.isFile()) {
-          const match = /^gitdir:\s*(.+)$/m.exec(read(marker));
-          if (!match) return null;
-          directory = path14.resolve(root, match[1].trim());
-        }
-        const common2 = path14.join(directory, "commondir");
-        if (existsSync(common2)) directory = path14.resolve(directory, read(common2).trim());
-        let origin = false;
-        for (const line of read(path14.join(directory, "config")).split(/\r?\n/)) {
-          if (/^\s*\[/.test(line)) origin = /^\s*\[remote\s+"origin"\]\s*(?:[#;].*)?$/.test(line);
-          else if (origin) {
-            const match = /^\s*url\s*=\s*(.*?)\s*$/.exec(line);
-            if (match) return normalizeGitRemote(match[1].replace(/^"(.*)"$/, "$1"));
-          }
-        }
-        return null;
-      }
-      const parent = path14.dirname(root);
-      if (parent === root) return null;
-      root = parent;
-    }
-  } catch {
-    return null;
-  }
-}
-var MAX_WORKSPACE_SCAN = 64;
-function detectGitRemotes(cwd) {
-  const enclosing = readGitRemote(cwd);
-  if (enclosing) return [enclosing];
-  const out = [];
-  try {
-    let scanned = 0;
-    for (const entry of readdirSync(cwd, { withFileTypes: true })) {
-      if (scanned >= MAX_WORKSPACE_SCAN) break;
-      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") {
-        continue;
-      }
-      scanned++;
-      const child = path14.join(cwd, entry.name);
-      if (!existsSync(path14.join(child, ".git"))) continue;
-      const remote = readGitRemote(child);
-      if (remote && !out.includes(remote)) out.push(remote);
-    }
-  } catch {
-  }
-  return out;
-}
-function isWorkspaceActive(input) {
-  return Boolean(input.resolvedProjectId) || input.workspaceBound;
-}
-function effectiveAccountId(input) {
-  return input.resolvedAccountId ?? input.configAccountId;
-}
-
-// packages/plugin-core/dist/heartbeat.js
+import crypto5 from "node:crypto";
+import { promises as fs14 } from "node:fs";
+import os16 from "node:os";
+import path21 from "node:path";
 var DEFAULT_THROTTLE_MS = 6e4;
 var HEARTBEAT_REQUEST_TIMEOUT_MS = 750;
 function statePath(cwd, host) {
-  const key = crypto4.createHash("sha256").update(cwd).digest("hex").slice(0, 16);
-  return path15.join(os11.tmpdir(), `memlin-${host}-heartbeat-${key}.json`);
+  const key = crypto5.createHash("sha256").update(cwd).digest("hex").slice(0, 16);
+  return path21.join(os16.tmpdir(), `memlin-${host}-heartbeat-${key}.json`);
 }
 async function recentlySent(file2, throttleMs) {
   try {
-    const raw = await fs11.readFile(file2, "utf8");
+    const raw = await fs14.readFile(file2, "utf8");
     const parsed = JSON.parse(raw);
     return typeof parsed.sent_at === "number" && Date.now() - parsed.sent_at < throttleMs;
   } catch {
@@ -30163,27 +37094,35 @@ async function recordInstallHeartbeat(cwd, reason, opts = {}) {
   const host = opts.host ?? resolveHost().kind;
   const throttleMs = opts.throttleMs ?? DEFAULT_THROTTLE_MS;
   const file2 = statePath(cwd, host);
-  if (await recentlySent(file2, throttleMs)) return;
   try {
-    const ctx = await getApi({ cwd });
-    if (!ctx) return;
-    const resolved = await resolveProject(ctx.api, cwd, ctx.config.project_id);
-    if (!isWorkspaceActive({
-      resolvedProjectId: resolved.project_id,
-      workspaceBound: ctx.workspaceBound
-    })) {
-      return;
-    }
-    await ctx.api.getAccount({
-      accountId: effectiveAccountId({
-        configAccountId: ctx.config.account_id,
-        resolvedAccountId: resolved.account_id
-      }),
-      requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
-      maxRetries: 0
-    });
-    await fs11.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
-    log(`${host} activity recorded: ${reason}`);
+    await withHookDeadline(
+      async (signal) => {
+        if (await recentlySent(file2, throttleMs)) return;
+        signal.throwIfAborted();
+        const ctx = await getApi({ cwd, signal });
+        signal.throwIfAborted();
+        if (!ctx) return;
+        const resolved = await resolveProject(ctx.api, cwd, ctx.config.project_id);
+        if (!isWorkspaceActive({
+          resolvedProjectId: resolved.project_id,
+          workspaceBound: ctx.workspaceBound
+        })) {
+          return;
+        }
+        await ctx.api.getAccount({
+          accountId: effectiveAccountId({
+            configAccountId: ctx.config.account_id,
+            resolvedAccountId: resolved.account_id
+          }),
+          requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
+          maxRetries: 0
+        });
+        await fs14.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
+        log(`${host} activity recorded: ${reason}`);
+      },
+      HEARTBEAT_REQUEST_TIMEOUT_MS,
+      opts.signal
+    );
   } catch (err) {
     log(`${host} activity failed: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -30228,9 +37167,9 @@ var NEGATED_REFERENCE = /(?:\b(?:did not|didn't|never|without)\b|\b(?:not used|n
 function unnegatedReferencePositions(message, reference) {
   if (!reference) return [];
   const positions = [];
-  let offset = 0;
-  while (offset < message.length) {
-    const index = message.indexOf(reference, offset);
+  let offset2 = 0;
+  while (offset2 < message.length) {
+    const index = message.indexOf(reference, offset2);
     if (index < 0) break;
     const before = index > 0 ? message[index - 1] : "";
     const afterIndex = index + reference.length;
@@ -30240,7 +37179,7 @@ function unnegatedReferencePositions(message, reference) {
     const suffix = message.slice(afterIndex, Math.min(message.length, afterIndex + 32));
     const negatedAfter = /^\s*(?:was|were)?\s*(?:not used|not applied|not followed|ignored|skipped)\b/i.test(suffix);
     if (bounded && !NEGATED_REFERENCE.test(prefix) && !negatedAfter) positions.push(index);
-    offset = index + Math.max(1, reference.length);
+    offset2 = index + Math.max(1, reference.length);
   }
   return positions;
 }
@@ -30291,11 +37230,11 @@ function attributeAppliedItems(agentMessage, replay) {
   const titleIds = /* @__PURE__ */ new Map();
   const titleVersionIds = /* @__PURE__ */ new Map();
   for (const candidate of candidates) {
-    const path17 = candidate.path ? normalizeReference(candidate.path.replace(/^\.\//, "")) : "";
+    const path24 = candidate.path ? normalizeReference(candidate.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate.title);
-    addReferenceKey(pathIds, path17, candidate.id);
-    if (path17) {
-      addReferenceKey(pathVersionIds, `${path17}\0${candidate.version_number}`, candidate.id);
+    addReferenceKey(pathIds, path24, candidate.id);
+    if (path24) {
+      addReferenceKey(pathVersionIds, `${path24}\0${candidate.version_number}`, candidate.id);
     }
     addReferenceKey(titleIds, title, candidate.id);
     if (title) {
@@ -30304,14 +37243,14 @@ function attributeAppliedItems(agentMessage, replay) {
   }
   const referenced = [];
   for (const candidate of candidates) {
-    const path17 = candidate.path ? normalizeReference(candidate.path.replace(/^\.\//, "")) : "";
+    const path24 = candidate.path ? normalizeReference(candidate.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate.title);
-    const pathPositions = unnegatedReferencePositions(message, path17);
-    const pathVersionKey = `${path17}\0${candidate.version_number}`;
-    const pathIsUnique = pathIds.get(path17)?.size === 1;
+    const pathPositions = unnegatedReferencePositions(message, path24);
+    const pathVersionKey = `${path24}\0${candidate.version_number}`;
+    const pathIsUnique = pathIds.get(path24)?.size === 1;
     const pathVersionIsUnique = pathVersionIds.get(pathVersionKey)?.size === 1;
     const pathMatch = pathPositions.length > 0 && (pathIsUnique || pathVersionIsUnique && pathPositions.some(
-      (position) => versionMentionNear(message, position, path17.length, candidate.version_number)
+      (position) => versionMentionNear(message, position, path24.length, candidate.version_number)
     ));
     const titlePositions = unnegatedReferencePositions(message, title);
     const titleVersionKey = `${title}\0${candidate.version_number}`;
@@ -30338,24 +37277,24 @@ function attributeAppliedItems(agentMessage, replay) {
 
 // packages/plugin-core/dist/state.js
 init_atomic_rename();
-import { promises as fs12 } from "node:fs";
-import path16 from "node:path";
-import os12 from "node:os";
-import crypto5 from "node:crypto";
-var STATE_FILE = path16.join(os12.homedir(), ".config", "memlin", "state.json");
+import { promises as fs15 } from "node:fs";
+import path22 from "node:path";
+import os17 from "node:os";
+import crypto6 from "node:crypto";
+var STATE_FILE = path22.join(os17.homedir(), ".config", "memlin", "state.json");
 var EMPTY = { documents: {} };
 async function readState() {
   try {
-    const raw = await fs12.readFile(STATE_FILE, "utf8");
+    const raw = await fs15.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
   } catch {
     return { ...EMPTY };
   }
 }
 async function writeState(state) {
-  await fs12.mkdir(path16.dirname(STATE_FILE), { recursive: true });
+  await fs15.mkdir(path22.dirname(STATE_FILE), { recursive: true });
   const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-  await fs12.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
+  await fs15.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
   await atomicRename(tmp, STATE_FILE);
 }
 var LOCK_DIR = `${STATE_FILE}.lock`;
@@ -30364,17 +37303,17 @@ var LOCK_WAIT_MS = 2e3;
 var LOCK_RETRY_MS = 50;
 async function acquireStateLock() {
   const deadline = Date.now() + LOCK_WAIT_MS;
-  await fs12.mkdir(path16.dirname(LOCK_DIR), { recursive: true }).catch(() => {
+  await fs15.mkdir(path22.dirname(LOCK_DIR), { recursive: true }).catch(() => {
   });
   for (; ; ) {
     try {
-      await fs12.mkdir(LOCK_DIR);
+      await fs15.mkdir(LOCK_DIR);
       return true;
     } catch {
       try {
-        const stat = await fs12.stat(LOCK_DIR);
+        const stat = await fs15.stat(LOCK_DIR);
         if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs12.rmdir(LOCK_DIR).catch(() => {
+          await fs15.rmdir(LOCK_DIR).catch(() => {
           });
           continue;
         }
@@ -30387,7 +37326,7 @@ async function acquireStateLock() {
   }
 }
 async function releaseStateLock() {
-  await fs12.rmdir(LOCK_DIR).catch(() => {
+  await fs15.rmdir(LOCK_DIR).catch(() => {
   });
 }
 async function updateState(mutate) {
@@ -30406,6 +37345,29 @@ function getLastResolveForSession(state, sessionId) {
     return state.last_resolves?.[sessionId] ?? (state.last_resolve?.session_id === sessionId ? state.last_resolve : void 0);
   }
   return state.last_resolve?.session_id ? void 0 : state.last_resolve;
+}
+
+// packages/plugin-core/dist/deploy-broker.js
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync6, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import os18 from "node:os";
+import path23 from "node:path";
+
+// packages/plugin-core/dist/continuity.js
+init_dist();
+var CONTINUITY_WINDOW_MS = 10 * 60 * 1e3;
+var CONTINUATION_PATTERNS = REFERENCE_ONLY_TURN_PATTERNS;
+var IGNORABLE_PROMPT_PATTERNS = [
+  /^\s*(hi|hey|hello|yo|sup|thanks?|thx|ty)[!.\s]*$/i,
+  /^\s*\/(clear|compact|help|status)\s*$/i
+  // Unknown commands and tagged content remain intact for retrieval. The
+  // string alone cannot establish that a notice is host-authored or that a
+  // pasted instruction is an owner instruction. Never strip or elevate it.
+  // Confirmations (including "no") carry decisions, not ignorable filler.
+];
+function isIgnorablePrompt(prompt) {
+  const trimmed = prompt.trim();
+  if (!trimmed) return true;
+  return IGNORABLE_PROMPT_PATTERNS.some((re) => re.test(trimmed));
 }
 
 // packages/plugin-core/dist/scribe-notice.js
@@ -30502,10 +37464,10 @@ function queueSessionDecisions(existing, input) {
   return { queue: base, added };
 }
 function boundQueues(map2) {
-  const entries = Object.entries(map2);
-  if (entries.length <= MAX_SESSION_QUEUES) return map2;
+  const entries2 = Object.entries(map2);
+  if (entries2.length <= MAX_SESSION_QUEUES) return map2;
   return Object.fromEntries(
-    entries.sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, MAX_SESSION_QUEUES)
+    entries2.sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, MAX_SESSION_QUEUES)
   );
 }
 function recordSessionDecisions(state, input) {
@@ -30553,7 +37515,7 @@ async function markAsked(decisions, accountId, mark) {
     []
   ).catch(() => void 0);
 }
-function takeUrgentFromState(state, sessionId, at = Date.now()) {
+function takeUrgentFromState(state, sessionId, at2 = Date.now()) {
   const queue = state.session_decisions?.[sessionId];
   if (!queue || !Array.isArray(queue.pending)) return null;
   queue.asked_ids ??= [];
@@ -30564,7 +37526,7 @@ function takeUrgentFromState(state, sessionId, at = Date.now()) {
   const [decision] = queue.pending.splice(index, 1);
   queue.asked_ids.push(decision.id);
   queue.urgent_asked = (queue.urgent_asked ?? 0) + 1;
-  queue.at = at;
+  queue.at = at2;
   return { decision, accountId: queue.account_id ?? null };
 }
 async function takeUrgentStopDecision(opts) {
@@ -30596,7 +37558,7 @@ async function takeUrgentStopDecision(opts) {
 
 // packages/plugin-core/dist/session-feature.js
 init_dist();
-import { execFileSync as execFileSync2 } from "node:child_process";
+import { execFileSync as execFileSync4 } from "node:child_process";
 var TTL = 14 * 864e5;
 var UUID3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validSession(value) {
@@ -30604,7 +37566,7 @@ function validSession(value) {
 }
 function readFeatureBranch(cwd) {
   try {
-    const raw = execFileSync2("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    const raw = execFileSync4("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -30621,45 +37583,6 @@ function getSessionFeature(state, identity, now = Date.now()) {
   if (!entry || entry.account_id !== identity.accountId || entry.project_id !== identity.projectId || !UUID3.test(entry.feature_id) || !["pin", "handoff", "branch"].includes(entry.via) || !Number.isFinite(entry.at) || entry.at > now || now - entry.at >= TTL || entry.via === "branch" && (!entry.git_branch || entry.git_branch !== featureBranch(identity.gitBranch)))
     return null;
   return entry;
-}
-
-// packages/plugin-core/dist/transcript.js
-function sessionIdFromTranscriptPath(p) {
-  const stem = p?.split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
-  return stem || null;
-}
-function summarizeToolUse(b) {
-  const n = b.name || "tool";
-  const i = b.input ?? {};
-  if (n === "TodoWrite") return null;
-  const filePath = typeof i.file_path === "string" ? i.file_path : null;
-  if (filePath && ["Edit", "Write", "Read", "NotebookEdit"].includes(n)) {
-    return `[${n} ${filePath}]`;
-  }
-  if (n === "Bash" && typeof i.command === "string") {
-    return `[Bash] ${i.command.replace(/\s+/g, " ").slice(0, 160)}`;
-  }
-  const pattern = typeof i.pattern === "string" ? i.pattern : typeof i.query === "string" ? i.query : null;
-  if (pattern && (n === "Grep" || n === "Glob")) return `[${n} ${pattern}]`;
-  if ((n === "Agent" || n === "Task") && typeof i.description === "string") {
-    return `[Agent: ${i.description}]`;
-  }
-  return `[${n}]`;
-}
-function flattenForScribe(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const parts = [];
-  for (const b of content) {
-    if (!b || !b.type) continue;
-    if (b.type === "text") {
-      if (b.text) parts.push(b.text);
-    } else if (b.type === "tool_use") {
-      const s = summarizeToolUse(b);
-      if (s) parts.push(s);
-    }
-  }
-  return parts.join("\n");
 }
 
 // packages/plugin-core/dist/stop-handler.js
@@ -30694,22 +37617,22 @@ var TIMEOUT_MS = 8e3;
 var OUTCOME_ATTRIBUTION_TIMEOUT_MS = 2500;
 function flattenContent(c) {
   if (typeof c === "string") return c;
-  return c.map((b) => b.type === "text" ? b.text ?? "" : "").join("");
+  return c.filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n");
 }
 var MAX_LAST_EXCHANGE_BYTES = 512 * 1024;
 var MAX_SCRIBE_TRANSCRIPT_BYTES = 8 * 1024 * 1024;
 async function readTranscriptTail(transcriptPath, maxBytes) {
   let handle;
   try {
-    handle = await fs13.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
+    handle = await fs16.open(transcriptPath, fsConstants3.O_RDONLY | fsConstants3.O_NOFOLLOW);
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
     const readSize = Math.min(stat.size, maxBytes);
-    const offset = Math.max(0, stat.size - readSize);
+    const offset2 = Math.max(0, stat.size - readSize);
     const buffer = Buffer.alloc(readSize);
-    const { bytesRead } = await handle.read(buffer, 0, readSize, offset);
+    const { bytesRead } = await handle.read(buffer, 0, readSize, offset2);
     const chunk = buffer.subarray(0, bytesRead).toString("utf8");
-    if (offset > 0) {
+    if (offset2 > 0) {
       const firstNewline = chunk.indexOf("\n");
       return firstNewline >= 0 ? chunk.slice(firstNewline + 1) : "";
     }
@@ -30721,39 +37644,87 @@ async function readTranscriptTail(transcriptPath, maxBytes) {
     });
   }
 }
-async function readLastExchange(transcriptPath) {
-  const raw = await readTranscriptTail(transcriptPath, MAX_LAST_EXCHANGE_BYTES);
+async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscriptPath(transcriptPath), verification) {
+  let capturedSource;
+  const raw = await readCaptureTranscriptTail(
+    transcriptPath,
+    sessionId,
+    MAX_LAST_EXCHANGE_BYTES,
+    false,
+    (line) => {
+      try {
+        const turn = parseTranscriptTurn(JSON.parse(line));
+        return turn ? JSON.stringify(turn) : null;
+      } catch {
+        return null;
+      }
+    },
+    verification ? {
+      previous: verification.previous,
+      captured: (value) => {
+        capturedSource = value;
+      }
+    } : void 0
+  );
   if (!raw) return null;
   const lines = raw.split("\n").filter((l) => l.trim());
   if (lines.length < 2) return null;
   let assistantText = "";
-  let userText = "";
+  const userTexts = [];
+  const userIds = [];
+  const seen = /* @__PURE__ */ new Set();
   let foundAssistant = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!line) continue;
     let turn;
     try {
-      const parsed = JSON.parse(line);
-      turn = "message" in parsed && parsed.message ? parsed.message : parsed;
+      turn = JSON.parse(line);
     } catch {
       continue;
     }
-    if (!turn || turn.role !== "user" && turn.role !== "assistant") continue;
+    if (!turn || turn.id && seen.has(turn.id)) continue;
+    if (turn.captureBlocked) {
+      if (!foundAssistant || !userTexts.length) return null;
+      break;
+    }
+    if (turn.id) seen.add(turn.id);
+    if (turn.role === "user" && !turn.ownerEvidence) {
+      if (!foundAssistant || !userTexts.length) return null;
+      break;
+    }
     const text2 = flattenContent(turn.content).trim();
     if (!text2) continue;
-    if (!foundAssistant && turn.role === "assistant") {
+    if (!foundAssistant && turn.role === "user") return null;
+    if (!foundAssistant && turn.role === "assistant" && turn.phase !== "commentary") {
       assistantText = text2;
       foundAssistant = true;
       continue;
     }
     if (foundAssistant && turn.role === "user") {
-      userText = text2;
-      break;
+      userTexts.unshift(text2);
+      userIds.unshift(turn.id ?? "");
+      continue;
     }
+    if (foundAssistant && turn.role === "assistant" && (turn.phase === "final" || userTexts.length && turn.phase === "unknown"))
+      break;
   }
-  if (!userText || !assistantText) return null;
-  return { user_message: userText, agent_message: assistantText };
+  if (!userTexts.length || !assistantText) return null;
+  if (capturedSource)
+    verification.captured({
+      ...capturedSource,
+      event: checkpointFingerprint({ userIds, userTexts })
+    });
+  for (let i = userTexts.length - 1; i >= 0; i--) {
+    const turn = userTexts[i];
+    if (!explicitSessionCancellation(turn, null)) continue;
+    const referenceOnly = userTexts.slice(i + 1).every((msg) => isIgnorablePrompt(msg) || CONTINUATION_PATTERNS.some((re) => re.test(msg)));
+    return {
+      user_message: referenceOnly ? turn : userTexts.slice(i).join("\n\n"),
+      agent_message: assistantText
+    };
+  }
+  return { user_message: userTexts.join("\n\n"), agent_message: assistantText };
 }
 function nonNegativeInt(v) {
   const n = Number(v);
@@ -30803,7 +37774,7 @@ async function heartbeat(cwd) {
 }
 function readGitRemote2(cwd) {
   try {
-    const url2 = execSync("git remote get-url origin", {
+    const url2 = execSync2("git remote get-url origin", {
       windowsHide: true,
       cwd,
       stdio: ["ignore", "pipe", "ignore"],
@@ -30818,12 +37789,21 @@ async function resolveStopWorkspaceRouting(ctx, cwd, sessionId) {
   let resolvedProjectId = null;
   let resolvedAccountId = null;
   let hazard = "none";
+  let confirmedRoute = false;
+  let lookupFailed = false;
   try {
     const resolved = await resolveProject(ctx.api, cwd, ctx.config.project_id);
+    lookupFailed = !!(resolved.lookup_failed || resolved.server_failure);
     resolvedProjectId = resolved.project_id;
     resolvedAccountId = resolved.account_id;
     hazard = accountBindingHazard(resolved, { allowMismatch: allowAccountMismatch() });
+    confirmedRoute = checkpointRouteConfirmed(
+      resolved,
+      ctx.workspaceBound && !ctx.config.project_id
+    );
   } catch {
+    lookupFailed = true;
+    hazard = "block";
   }
   const accountId = effectiveAccountId({
     configAccountId: ctx.config.account_id,
@@ -30844,14 +37824,16 @@ async function resolveStopWorkspaceRouting(ctx, cwd, sessionId) {
     gitBranch,
     active: isWorkspaceActive({
       resolvedProjectId,
-      workspaceBound: ctx.workspaceBound
+      workspaceBound: ctx.workspaceBound && !ctx.config.project_id && hazard !== "block"
     }),
-    hazard
+    hazard,
+    confirmedRoute,
+    lookupFailed
   };
 }
 async function maybeProposeMemory(ctx, payload, routing) {
   if (!payload.transcript_path) return;
-  const exchange = await readLastExchange(payload.transcript_path);
+  const exchange = await readLastExchange(payload.transcript_path, routing.sessionId);
   if (!exchange) {
     log("memory propose: skipped \u2014 no user/assistant exchange found");
     return;
@@ -30957,7 +37939,7 @@ async function maybeRecordOutcome(ctx, payload, routing) {
   const cwd = payload.cwd ?? process.cwd();
   if (cwd !== lastResolve.cwd) return;
   if (!payload.transcript_path) return;
-  const exchange = await readLastExchange(payload.transcript_path);
+  const exchange = await readLastExchange(payload.transcript_path, sessionId);
   if (!exchange) return;
   const u = exchange.user_message;
   const a = exchange.agent_message;
@@ -31068,14 +38050,13 @@ function lastTurnHasInsistence(raw) {
   const tail = raw.length > 5e3 ? raw.slice(-5e3) : raw;
   const lines = tail.split("\n").filter((l) => l.trim());
   for (let i = lines.length - 1; i >= 0; i--) {
-    let parsed;
+    let turn;
     try {
-      parsed = JSON.parse(lines[i] ?? "");
+      turn = parseTranscriptTurn(JSON.parse(lines[i] ?? ""));
     } catch {
       continue;
     }
-    const turn = "message" in parsed && parsed.message ? parsed.message : parsed;
-    if (turn.role !== "user") continue;
+    if (!turn || turn.role !== "user" || !turn.ownerEvidence) continue;
     const text2 = flattenContent(turn.content ?? "").trim();
     if (!text2) continue;
     return INSISTENCE_FORCE_FLUSH_PATTERNS.some((re) => re.test(text2));
@@ -31084,38 +38065,20 @@ function lastTurnHasInsistence(raw) {
 }
 async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
   if (!payload.transcript_path) return;
-  let raw;
-  try {
-    if (lightMode) {
-      const handle = await fs13.open(
-        payload.transcript_path,
-        fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW
-      );
-      try {
-        const stat = await handle.stat();
-        if (!stat.isFile() || stat.size > MAX_SCRIBE_TRANSCRIPT_BYTES) return;
-        const buffer = Buffer.alloc(Math.min(stat.size, MAX_SCRIBE_TRANSCRIPT_BYTES));
-        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-        raw = buffer.subarray(0, bytesRead).toString("utf8");
-      } finally {
-        await handle.close();
-      }
-    } else {
-      const tail = await readTranscriptTail(payload.transcript_path, MAX_SCRIBE_TRANSCRIPT_BYTES);
-      if (!tail) return;
-      raw = tail;
-    }
-  } catch {
-    return;
-  }
   const sessionId = payload.session_id ?? sessionIdFromTranscriptPath(payload.transcript_path) ?? "session";
-  raw = await transcriptPastPrivateFloor(sessionId, raw);
-  if (raw.length < SCRIBE_MIN_TRANSCRIPT_CHARS) return;
+  const raw = await readCaptureTranscriptTail(
+    payload.transcript_path,
+    sessionId,
+    MAX_SCRIBE_TRANSCRIPT_BYTES,
+    lightMode
+  );
+  if (!raw || raw.length < SCRIBE_MIN_TRANSCRIPT_CHARS) return;
   const state = await readState();
   const prev = state.session_scribe;
+  const flattenedFormat = lightMode ? "text-v2" : "rich-v2";
   const now = Date.now();
   const insistenceFlush = lastTurnHasInsistence(raw);
-  if (prev && prev.session_id === sessionId && !insistenceFlush) {
+  if (prev && prev.session_id === sessionId && prev.flattened_format === flattenedFormat && !insistenceFlush) {
     const tooSoon = now - prev.at < SCRIBE_MIN_INTERVAL_MS;
     const tooLittleNew = raw.length - prev.transcript_chars < SCRIBE_MIN_GROWTH_CHARS;
     if (tooSoon || tooLittleNew) return;
@@ -31133,23 +38096,8 @@ async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
     );
     return;
   }
-  const lines = raw.split("\n").filter((l) => l.trim());
-  const turns = [];
-  for (const line of lines) {
-    let parsed;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const turn = "message" in parsed && parsed.message ? parsed.message : parsed;
-    if (turn.role !== "user" && turn.role !== "assistant") continue;
-    const text2 = flattenForScribe(turn.content ?? "").trim();
-    if (text2) turns.push(`### ${turn.role}
-${text2}`);
-  }
-  const transcript = lightMode ? flattenLightTranscript(raw) : turns.join("\n\n");
-  const prevFlattened = prev && prev.session_id === sessionId ? prev.flattened_chars ?? 0 : 0;
+  const transcript = lightMode ? flattenLightTranscript(raw) : flattenCaptureTranscript(raw, true);
+  const prevFlattened = prev && prev.session_id === sessionId && prev.flattened_format === flattenedFormat ? prev.flattened_chars ?? 0 : 0;
   let delta = transcript.length < prevFlattened ? transcript : transcript.slice(prevFlattened);
   if (lightMode) delta = boundLightText(delta, 5500);
   if (delta.length < SCRIBE_MIN_TRANSCRIPT_CHARS) return;
@@ -31202,6 +38150,7 @@ ${text2}`);
       at: now,
       transcript_chars: raw.length,
       session_id: sessionId,
+      flattened_format: flattenedFormat,
       flattened_chars: lightMode ? (transcript.length < prevFlattened ? 0 : prevFlattened) + delta.length : transcript.length
     };
     await writeState(state);
@@ -31233,188 +38182,580 @@ function buildWorkingMemoryContent(input) {
     "",
     `- session_id: \`${input.sessionId}\``,
     `- updated_at: ${updatedAt}`,
+    ...input.cancelled ? ["- task_state: cancelled"] : [],
+    "",
+    "Captured conversation, not verified progress or new authorization.",
     ""
   ];
+  if (input.cancelled) {
+    lines.push(
+      "The owner cancelled the task. Keep it stopped until the owner gives a new substantive request.",
+      ""
+    );
+    return lines.join("\n");
+  }
   const redact = (text2) => redactSecretShapes(text2).redacted;
-  if (input.task?.trim()) {
-    lines.push("## Current task", "", redact(input.task.trim()), "");
+  const previousTask = input.previousContent?.split(/^## Current task\s*$/m)[1]?.split(/^## /m)[0]?.trim();
+  const meaningfulTask = (value) => {
+    const text2 = value?.trim();
+    return text2 && !isIgnorablePrompt(text2) && !CONTINUATION_PATTERNS.some((re) => re.test(text2)) ? text2 : null;
+  };
+  const task = meaningfulTask(input.task) ?? meaningfulTask(previousTask);
+  const safeText = (text2, limit) => truncateWorkingText(redact(text2).replace(/^#/gm, "\\#"), limit);
+  const captured = input.sessionContext;
+  if (captured) {
+    const ownerText = (text2) => redact(text2).replace(/^#/gm, "\\#");
+    lines.push("- context_format: owner_quotes_v1", "");
+    lines.push(
+      "Owner wording selected automatically; check applicability. It does not establish approval.",
+      ""
+    );
+    if (captured.uncertain) {
+      lines.push(
+        "Objective update was not confirmed. Earlier evidence may belong to a different task.",
+        ""
+      );
+      if (captured.pending_messages?.length) {
+        lines.push(
+          "## Unprocessed owner messages",
+          "",
+          "Complete saved messages, oldest first; interpretation is pending.",
+          "",
+          ...captured.pending_messages.flatMap((text2, index) => [
+            `Message ${index}:`,
+            ownerText(text2),
+            ""
+          ])
+        );
+        lines.push(
+          "Earlier objective and corrections remain in checkpoint metadata; applicability is unconfirmed.",
+          ""
+        );
+      }
+      if (captured.pending_overflow) {
+        lines.push(
+          "Unprocessed context exceeded capture limits. Re-read the source conversation before continuing.",
+          ""
+        );
+      }
+    }
+    const renderHistory = !captured.uncertain || !captured.pending_messages?.length;
+    if (captured.objective && renderHistory) {
+      lines.push(
+        captured.uncertain ? "## Earlier objective (unconfirmed)" : "## Owner objective",
+        "",
+        ownerText(captured.objective),
+        ""
+      );
+    }
+    if (captured.corrections.length && renderHistory) {
+      lines.push(
+        captured.uncertain ? "## Earlier corrections (unconfirmed)" : "## Owner corrections",
+        "",
+        ...captured.corrections.map((quote) => `> ${ownerText(quote).replace(/\n/g, "\n> ")}`),
+        ""
+      );
+    }
+  }
+  if (task) {
+    const taskRoom = captured ? Math.min(200, WORKING_MEMORY_MAX_CHARS - lines.join("\n").length - 30) : 800;
+    if (taskRoom < 30) throw new Error("owner evidence exceeds checkpoint envelope");
+    lines.push("## Current task", "", safeText(task, taskRoom), "");
   }
   const user = redact((input.userMessage ?? "").trim());
   const agent = redact((input.agentMessage ?? "").trim());
-  if (user || agent) {
+  const exchangeRoom = WORKING_MEMORY_MAX_CHARS - lines.join("\n").length - 50;
+  if ((user || agent) && (!captured || exchangeRoom > 50)) {
     lines.push("## Latest exchange", "");
-    if (user) lines.push(`**User:** ${truncateWorkingText(user, 800)}`, "");
-    if (agent) lines.push(`**Agent:** ${truncateWorkingText(agent, 1200)}`, "");
+    if (user && !captured) lines.push(`**User:** ${safeText(user, 600)}`, "");
+    if (agent)
+      lines.push(`**Agent:** ${safeText(agent, captured ? Math.min(200, exchangeRoom) : 700)}`, "");
   }
-  if (!input.task?.trim() && !user && !agent) {
+  if (!task && !user && !agent) {
     lines.push("_No task or exchange captured yet for this session._", "");
   }
-  return truncateWorkingText(lines.join("\n").trimEnd() + "\n", WORKING_MEMORY_MAX_CHARS);
+  const body = lines.join("\n").trimEnd() + "\n";
+  if (captured && body.length > WORKING_MEMORY_MAX_CHARS) {
+    throw new Error("owner evidence exceeds checkpoint envelope");
+  }
+  return truncateWorkingText(body, WORKING_MEMORY_MAX_CHARS);
 }
 function truncateWorkingText(text2, max) {
   if (text2.length <= max) return text2;
   return `${text2.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 }
-async function maybeUpsertWorkingMemory(ctx, payload, routing) {
+async function writeSessionWorkingMemory(api, input) {
+  if (!/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(input.sessionId)) {
+    throw new Error("invalid checkpoint session identity");
+  }
+  const deadline = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
+  const callOpts = { accountId: input.accountId, signal, maxRetries: 0 };
+  const path24 = workingMemoryPath(input.sessionId);
+  input.journal?.assertScope(input);
+  input.inputs?.assertScope(input);
+  if (input.inputs && !input.source) throw new Error("Missing checkpoint input source");
+  if (input.replayOnly && (!input.inputs || !input.verifiedInputIds?.length))
+    throw new CheckpointRecoveryConflict();
+  const enqueued = input.inputs && !input.replayOnly ? await input.inputs.enqueue({
+    source: input.source,
+    userMessage: input.userMessage,
+    agentMessage: input.agentMessage
+  }) : null;
+  let queued = await input.inputs?.pendingInputs() ?? [];
+  if (input.verifiedInputIds) {
+    const verified = new Set(input.verifiedInputIds);
+    if (enqueued) verified.add(enqueued.id);
+    if (queued.length !== verified.size || queued.some((item) => !verified.has(item.id)) || input.replayOnly && checkpointFingerprint(queued.at(-1)?.source) !== checkpointFingerprint(input.source))
+      throw new CheckpointRecoveryConflict();
+  }
+  const assertWritable = async () => {
+    signal.throwIfAborted();
+    await input.assertWritable?.();
+    if (input.inputs && input.verifiedInputIds && checkpointFingerprint(await input.inputs.pendingInputs()) !== checkpointFingerprint(queued))
+      throw new CheckpointRecoveryConflict();
+    signal.throwIfAborted();
+  };
+  const readCurrent = async () => {
+    const docs = await api.listDocuments(
+      { kinds: ["memory"], path: path24, project_id: input.projectId },
+      callOpts
+    );
+    signal.throwIfAborted();
+    if (docs.length > 1 || docs.some((doc) => doc.path !== path24)) {
+      throw new Error("working memory lookup is ambiguous");
+    }
+    const previous2 = docs[0] ? await api.getDocument(docs[0].id, callOpts) : null;
+    signal.throwIfAborted();
+    const scope = input.projectId ? "project" : "team";
+    if (previous2 && (previous2.id !== docs[0].id || previous2.account_id !== input.accountId || previous2.project_id !== input.projectId || previous2.scope !== scope || previous2.path !== path24 || previous2.kind !== "memory" || previous2.locked_to_owners || previous2.metadata?.memory_type !== "working" || previous2.metadata?.session_id !== input.sessionId || !Number.isInteger(previous2.version_number) || previous2.version_number < 1 || ["rejected", "archived", "superseded"].includes(previous2.status ?? "") || ["rejected", "archived", "superseded"].includes(String(previous2.metadata?.status ?? "")))) {
+      throw new Error("working memory identity or lifecycle does not permit automatic capture");
+    }
+    return previous2;
+  };
+  let previous = await readCurrent();
+  const fingerprint = (document) => document ? checkpointFingerprint({ content: document.content, metadata: document.metadata }) : null;
+  const applied = (request2) => previous !== null && previous.version_number === request2.expected_version + 1 && (request2.document_id === null || request2.document_id === previous.id) && previous.content === request2.content && checkpointFingerprint(
+    previous.metadata?.custom?.checkpoint_input_ids
+  ) === checkpointFingerprint(
+    request2.metadata?.custom?.checkpoint_input_ids
+  ) && checkpointFingerprint(
+    previous.metadata?.custom?.session_context ?? null
+  ) === checkpointFingerprint(
+    request2.metadata?.custom?.session_context ?? null
+  );
+  let ownCommit;
+  if (input.journal) {
+    for (const pending of await input.journal.pending()) {
+      signal.throwIfAborted();
+      if (input.inputs && input.verifiedInputIds) {
+        const prepared = pending.request.metadata?.custom;
+        const ids2 = prepared?.checkpoint_input_ids;
+        if (!Array.isArray(ids2) || !ids2.length || ids2.some((id, i) => id !== queued[i]?.id) || prepared?.checkpoint_input_source !== void 0 && prepared.checkpoint_input_source !== JSON.stringify(queued[ids2.length - 1]?.source))
+          throw new CheckpointRecoveryConflict();
+      }
+      if (!applied(pending.request)) {
+        if ((previous?.version_number ?? 0) !== pending.request.expected_version || (previous?.id ?? null) !== pending.request.document_id || fingerprint(previous) !== pending.before) {
+          throw new CheckpointRecoveryConflict();
+        }
+        await assertWritable();
+        await api.writeDocument(pending.request, callOpts);
+        signal.throwIfAborted();
+        previous = await readCurrent();
+        if (!applied(pending.request)) throw new CheckpointRecoveryConflict();
+      }
+      ownCommit = pending.request;
+      await input.journal.acknowledge(pending.id);
+    }
+  }
+  const custom3 = previous?.metadata?.custom;
+  const ids = custom3?.checkpoint_input_ids;
+  if (input.inputs && previous && Array.isArray(ids)) {
+    const alreadySaved = queued.filter((item) => ids.includes(item.id));
+    const source = alreadySaved.at(-1)?.source;
+    if (source) {
+      if (alreadySaved.some((item, index) => item.id !== queued[index]?.id) || ids.at(-1) !== alreadySaved.at(-1)?.id)
+        throw new CheckpointRecoveryConflict();
+      await assertWritable();
+      const remaining2 = queued.slice(alreadySaved.length);
+      const followers = ownCommit ? remaining2.filter(
+        (item) => (item.base?.documentId ?? null) === ownCommit.document_id && (item.base?.version ?? 0) === ownCommit.expected_version
+      ).map((item) => item.id) : [];
+      await input.inputs.confirm(
+        { documentId: previous.id, version: previous.version_number },
+        source,
+        alreadySaved.map((item) => item.id),
+        followers
+      );
+      queued = remaining2;
+    }
+  }
+  const receipt = await input.inputs?.latestReceipt();
+  if (input.inputs && previous && receipt?.documentId === previous.id && receipt.version === previous.version_number && receipt.source.event === input.source?.event && queued.every((item) => item.id === enqueued?.id)) {
+    await input.inputs.confirm(
+      receipt,
+      input.source,
+      queued.map((item) => item.id)
+    );
+    return { status: "unchanged", documentId: previous.id, version: previous.version_number };
+  }
+  if (receipt?.source.event === input.source?.event && receipt && previous && (receipt.documentId !== previous.id || receipt.version !== previous.version_number))
+    throw new CheckpointRecoveryConflict();
+  for (const item of queued) {
+    const current2 = enqueued?.fresh && item.id === enqueued.id || receipt && receipt.documentId === previous?.id && receipt.version === previous.version_number && receipt.followers?.includes(item.id);
+    if (!current2 && (item.base ? item.base.documentId !== previous?.id || item.base.version !== previous?.version_number : previous !== null))
+      throw new CheckpointRecoveryConflict();
+  }
+  await assertWritable();
+  let sessionContext = custom3?.session_context === void 0 ? null : SessionContextSchema.parse(custom3.session_context);
+  if (input.restart) sessionContext = null;
+  const turns = queued.length ? queued.map((item) => item.userMessage) : [redactSecretShapes(input.userMessage).redacted.trim()];
+  const isReference = (text2) => !text2 || isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2));
+  const hashMessage = (text2) => createHash6("sha256").update(text2).digest("hex");
+  let cancelled = !input.restart && previous?.content.split("\n")[4] === "- task_state: cancelled" && !sessionContext?.objective;
+  let afterClear = 0;
+  for (const [i, turn] of turns.entries()) {
+    const cancellation = explicitSessionCancellation(turn, sessionContext);
+    if (!cancellation) continue;
+    sessionContext = applySessionContextProposal(
+      sessionContext,
+      cancellation,
+      turn,
+      hashMessage(turn)
+    );
+    afterClear = i + 1;
+    cancelled = true;
+  }
+  const remaining = turns.slice(afterClear);
+  const ownerMessage = remaining.join("\n\n");
+  if (input.inputs && ownerMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
+    throw new Error("Checkpoint input capacity exceeded");
+  const messageHash = hashMessage(ownerMessage);
+  const referenceOnly = remaining.every(isReference);
+  const recoverablePending = sessionContext?.uncertain && sessionContext.pending_messages.length > 0 && !sessionContext.pending_overflow;
+  const previousContent = cancelled || input.restart ? void 0 : previous?.content;
+  if ((!cancelled || !referenceOnly) && api.captureSessionContext && (recoverablePending || !referenceOnly && sessionContext?.last_message !== messageHash)) {
+    try {
+      if (ownerMessage.length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
+        throw new Error("owner message exceeds capture envelope");
+      const result2 = await api.captureSessionContext(
+        {
+          project_id: input.projectId,
+          user_message: ownerMessage,
+          previous: sessionContext
+        },
+        { ...callOpts, signal: AbortSignal.any([signal, AbortSignal.timeout(5e3)]) }
+      );
+      if (result2.skipped) throw new Error("objective capture unavailable");
+      sessionContext = applySessionContextProposal(
+        sessionContext,
+        result2.proposal,
+        ownerMessage,
+        messageHash
+      );
+      const action = SessionContextProposalSchema.parse(result2.proposal).action;
+      cancelled = action === "clear" || cancelled && action === "retain";
+    } catch (error40) {
+      if (isCaptureRefusal(error40)) throw error40;
+      sessionContext = uncertainSessionContext(
+        sessionContext,
+        messageHash,
+        referenceOnly ? null : ownerMessage,
+        error40 instanceof SessionContextCapacityError
+      );
+    }
+  }
+  signal.throwIfAborted();
+  if (input.restart && (sessionContext?.uncertain || !cancelled && !sessionContext?.objective))
+    throw new Error("A new owner objective or cancellation is required");
+  if (input.inputs && sessionContext?.uncertain)
+    throw new Error("Queued owner input capture is unconfirmed");
+  const content = buildWorkingMemoryContent({
+    sessionId: input.sessionId,
+    task: [...remaining].reverse().find((turn) => !isReference(turn)) ?? null,
+    userMessage: input.userMessage,
+    agentMessage: input.agentMessage,
+    cancelled,
+    previousContent,
+    updatedAt: input.updatedAt,
+    sessionContext
+  });
+  const withoutTime = (body) => body.replace(/^- updated_at:.*$/m, "");
+  if (previous && withoutTime(content) === withoutTime(previous.content) && checkpointFingerprint(sessionContext) === checkpointFingerprint(custom3?.session_context ?? null)) {
+    if (input.inputs)
+      await input.inputs.confirm(
+        { documentId: previous.id, version: previous.version_number },
+        input.source,
+        queued.map((item) => item.id)
+      );
+    return { status: "unchanged", documentId: previous.id, version: previous.version_number };
+  }
+  signal.throwIfAborted();
+  const nextCustom = input.restart ? {} : { ...custom3 };
+  delete nextCustom.checkpoint_input_source;
+  const request = {
+    document_id: previous?.id ?? null,
+    expected_version: previous?.version_number ?? 0,
+    scope: input.projectId ? "project" : "team",
+    kind: "memory",
+    title: `Working memory \u2014 ${input.sessionId.slice(0, 12)}`,
+    path: path24,
+    content,
+    commit_message: "session working memory",
+    project_id: input.projectId,
+    // Preserve server lifecycle. Background is now admitted by the exact-
+    // session reader; rejected records require an explicit audited undo.
+    metadata: {
+      memory_type: "working",
+      session_id: input.sessionId,
+      ...sessionContext || input.inputs ? {
+        custom: {
+          ...nextCustom,
+          ...sessionContext ? { session_context: sessionContext } : {},
+          ...input.inputs ? {
+            checkpoint_input_ids: queued.map((item) => item.id)
+          } : {}
+        }
+      } : {}
+    }
+  };
+  await assertWritable();
+  const operationId = await input.journal?.prepare(request, fingerprint(previous));
+  await assertWritable();
+  const result = await api.writeDocument(request, callOpts);
+  if (!result.document_id || previous && result.document_id !== previous.id || result.version_number !== request.expected_version + 1)
+    throw new CheckpointRecoveryConflict();
+  if (operationId) await input.journal.acknowledge(operationId);
+  if (input.inputs)
+    await input.inputs.confirm(
+      { documentId: result.document_id, version: result.version_number },
+      input.source,
+      queued.map((item) => item.id)
+    );
+  return { status: "written", documentId: result.document_id, version: result.version_number };
+}
+function isCaptureRefusal(error40) {
+  const code = error40?.code;
+  return code === "private_mode" || code === "read_only_mode";
+}
+async function isolateDeniedTurn(error40, sessionId, accountId, transcriptPath) {
+  if (isCaptureRefusal(error40) || await captureLevel(sessionId, Date.now(), accountId))
+    await markPrivateTranscript(sessionId, transcriptPath ?? null);
+}
+async function ensureCaptureAllowed(identity) {
+  if (await captureLevel(identity.sessionId, Date.now(), identity.accountId) || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
+    throw new CheckpointRecoveryConflict();
+}
+function gapScope(host, sessionId, cwd, config2, routing) {
+  return {
+    host,
+    sessionId,
+    cwd,
+    service: resolveServiceApiUrl(config2),
+    user: config2.user_id,
+    account: config2.account_id,
+    project: config2.project_id ?? null,
+    route: routing?.confirmedRoute ? [routing.accountId, routing.projectId] : void 0
+  };
+}
+async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
   const transcriptSessionId = sessionIdFromTranscriptPath(payload.transcript_path);
   const sessionId = payload.session_id ?? transcriptSessionId ?? null;
   if (!sessionId) {
-    log("working memory: skipped \u2014 no session_id");
-    return;
+    return { status: "skipped", reason: "no_session" };
   }
-  const cwd = payload.cwd ?? process.cwd();
-  if (!routing.active) {
-    log("working memory: skipped \u2014 not a known Memlin workspace");
-    return;
-  }
-  if (routing.hazard === "block") {
-    log("working memory: BLOCKED \u2014 account-binding mismatch");
-    return;
-  }
-  const state = await readState();
-  const last = getLastResolveForSession(state, sessionId);
-  const exchange = payload.transcript_path ? await readLastExchange(payload.transcript_path) : null;
-  const content = buildWorkingMemoryContent({
-    sessionId,
-    task: last?.task ?? null,
-    userMessage: exchange?.user_message ?? null,
-    agentMessage: exchange?.agent_message ?? null
-  });
-  if (!last?.task && !exchange) {
-    log("working memory: skipped \u2014 no resolve or exchange yet");
-    return;
-  }
-  const path17 = workingMemoryPath(sessionId);
-  const callOpts = { accountId: routing.accountId };
-  let documentId = state.working_memory_ids?.[sessionId] ?? null;
-  if (!documentId) {
-    try {
-      const docs = await withTimeout(
-        ctx.api.listDocuments(
-          {
-            kinds: ["memory"],
-            path: path17,
-            ...routing.projectId ? { project_id: routing.projectId } : {}
-          },
-          callOpts
-        ),
-        TIMEOUT_MS,
-        []
-      );
-      const hit = docs.find((d) => d.path === path17);
-      if (hit) documentId = hit.id;
-    } catch (err) {
-      log(
-        `working memory: list failed (continuing create): ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  }
-  const contentHash = createHash2("sha256").update(content).digest("hex");
-  if (documentId && state.working_memory_hashes?.[sessionId] === contentHash) {
-    log("working memory: unchanged since last turn, skipping write");
-    return;
-  }
+  if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
+  if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
   try {
-    const write = ctx.api.writeDocument(
-      {
-        document_id: documentId,
-        scope: routing.projectId ? "project" : "team",
-        kind: "memory",
-        title: `Working memory \u2014 ${sessionId.slice(0, 12)}`,
-        path: path17,
-        content,
-        commit_message: "session working memory",
-        project_id: routing.projectId,
-        metadata: {
-          memory_type: "working",
-          session_id: sessionId
-          // Deliberately NOT stamping metadata.status here. These docs are
-          // recall-eligible only via the session_id force-include lane, and
-          // that lane calls isDirectResolverDocumentEligible WITHOUT
-          // includeBackground — so a 'background' stamp would drop session
-          // working memory entirely, and 'active' is what the absent key
-          // already coalesces to. The real problem (these scratch files
-          // competing as dedup candidates against genuine captures) is fixed
-          // where it belongs, in search_documents_for_dedup — see migration
-          // 20260902130400_dedup_excludes_working_memory.sql.
-        }
-      },
-      callOpts
-    );
-    const result = await withTimeout(write, TIMEOUT_MS, null);
-    if (!result) {
-      log("working memory: write timed out");
-      return;
-    }
-    const next = await readState();
-    next.working_memory_ids = {
-      ...next.working_memory_ids ?? {},
-      [sessionId]: result.document_id
+    let source;
+    if (!payload.transcript_path) return { status: "skipped", reason: "no_owner_exchange" };
+    const identity = {
+      serviceUrl: resolveServiceApiUrl(ctx.config),
+      userId: ctx.config.user_id,
+      accountId: routing.accountId,
+      projectId: routing.projectId,
+      sessionId,
+      captureBoundary: await currentCaptureBoundary(sessionId)
     };
-    next.working_memory_hashes = {
-      ...next.working_memory_hashes ?? {},
-      [sessionId]: contentHash
-    };
-    const ids = Object.entries(next.working_memory_ids);
-    if (ids.length > 64) {
-      next.working_memory_ids = Object.fromEntries(ids.slice(ids.length - 64));
+    const scope = gapScope(host, sessionId, payload.cwd ?? process.cwd(), ctx.config, routing);
+    const acknowledge = await captureGapSnapshot(scope).catch(async (error40) => {
+      await recordCaptureGap(
+        scope,
+        () => sampleCaptureFloor(payload.transcript_path ?? null),
+        transcriptSessionId,
+        true
+      );
+      throw error40;
+    });
+    const inputs = new CheckpointInputJournal(identity);
+    const pending = await inputs.pendingInputs();
+    const journal = new CheckpointJournal(identity);
+    if (!routing.confirmedRoute && (!routing.projectId || pending.length || (await journal.pending()).length))
+      throw new CheckpointRecoveryConflict();
+    const receipt = await inputs.latestReceipt();
+    const previousSources = [
+      ...pending.map((item) => item.source),
+      ...receipt ? [receipt.source] : []
+    ];
+    const exchange = await readLastExchange(payload.transcript_path, sessionId, {
+      previous: previousSources,
+      captured: (value) => {
+        source = value;
+      }
+    });
+    if (!exchange || !source) {
+      if (pending.length) throw new CheckpointRecoveryConflict();
+      return { status: "skipped", reason: "no_owner_exchange" };
     }
-    const keep = new Set(Object.keys(next.working_memory_ids));
-    next.working_memory_hashes = Object.fromEntries(
-      Object.entries(next.working_memory_hashes).filter(([k]) => keep.has(k))
-    );
-    await writeState(next);
-    log(`working memory: upserted ${path17} (v${result.version_number})`);
+    if (source.boundary !== identity.captureBoundary) throw new CheckpointRecoveryConflict();
+    await ensureCaptureAllowed(identity);
+    if (acknowledge) {
+      if (!routing.confirmedRoute || pending.length || (await journal.pending()).length)
+        throw new CheckpointRecoveryConflict();
+      const text2 = exchange.user_message.trim();
+      if (!explicitSessionCancellation(text2, null) && (isIgnorablePrompt(text2) || CONTINUATION_PATTERNS.some((re) => re.test(text2))))
+        return { status: "unconfirmed", reason: "checkpoint_gap" };
+      const result2 = await writeSessionWorkingMemory(ctx.api, {
+        sessionId,
+        accountId: routing.accountId,
+        projectId: routing.projectId,
+        userMessage: text2,
+        agentMessage: exchange.agent_message,
+        restart: true,
+        assertWritable: () => ensureCaptureAllowed(identity)
+      });
+      await ensureCaptureAllowed(identity);
+      await inputs.confirm({ documentId: result2.documentId, version: result2.version }, source, []);
+      await acknowledge();
+      return hasCaptureGap(host, sessionId) ? { status: "unconfirmed", reason: "checkpoint_gap" } : { status: "confirmed", reason: result2.status };
+    }
+    const result = await writeSessionWorkingMemory(ctx.api, {
+      sessionId,
+      accountId: routing.accountId,
+      projectId: routing.projectId,
+      userMessage: exchange.user_message,
+      agentMessage: exchange.agent_message,
+      journal,
+      verifiedInputIds: pending.map((item) => item.id),
+      assertWritable: () => ensureCaptureAllowed(identity),
+      inputs,
+      source
+    });
+    log(`working memory: ${result.status} (v${result.version})`);
+    return { status: "confirmed", reason: result.status };
   } catch (err) {
-    log(`working memory failed: ${err instanceof Error ? err.message : String(err)}`);
+    await isolateDeniedTurn(err, sessionId, routing.accountId, payload.transcript_path);
+    return {
+      status: "unconfirmed",
+      reason: err instanceof CheckpointRecoveryConflict ? "checkpoint_conflict" : "checkpoint_failed"
+    };
   }
 }
 async function runStopHandler(payload, opts = {}) {
+  const result = await handleStop(payload, opts).catch(
+    () => ({ status: "unconfirmed", reason: "handler_failed" })
+  );
+  if (result.reason !== "private") log(`session checkpoint: ${JSON.stringify(result)}`);
+  if (result.status === "unconfirmed") {
+    process.stderr.write(
+      result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
+`
+    );
+  }
+  return result;
+}
+async function handleStop(payload, opts) {
   const cwd = payload.cwd ?? process.cwd();
   const gate = await enforceDoneMeansDeployed(payload);
   if (gate) {
     process.stdout.write(JSON.stringify(gate));
-    return;
+    return { status: "skipped", reason: "done_gate" };
   }
   const stopSessionId = payload.session_id ?? sessionIdFromTranscriptPath(payload.transcript_path) ?? null;
-  if (stopSessionId && !process.env.MEMLIN_SESSION_ID) process.env.MEMLIN_SESSION_ID = stopSessionId;
+  if (stopSessionId && !process.env.MEMLIN_SESSION_ID)
+    process.env.MEMLIN_SESSION_ID = stopSessionId;
   if (opts.urgentDecisionHost && await runRemoteSessionHook(payload, opts.urgentDecisionHost, "stop", true))
-    return;
-  const ctx = await getApi({ cwd });
-  if (!ctx) return;
+    return { status: "skipped", reason: "remote_control" };
+  const availability = {
+    reason: "authentication_unavailable"
+  };
+  const ctx = await getApi({
+    cwd,
+    onUnavailable: (reason) => {
+      availability.reason = reason;
+    }
+  });
+  const host = opts.urgentDecisionHost ?? process.env.MEMLIN_HOST ?? "claude-code";
+  const failedGate = async (reason, routing2) => {
+    if (stopSessionId) {
+      const config2 = ctx?.config ?? await readConfig();
+      if (config2) {
+        if (!ctx) applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
+        await recordCaptureGap(
+          gapScope(host, stopSessionId, cwd, config2, routing2),
+          () => sampleCaptureFloor(payload.transcript_path ?? null),
+          sessionIdFromTranscriptPath(payload.transcript_path)
+        );
+      }
+    }
+    return { status: "unconfirmed", reason };
+  };
+  if (!ctx) {
+    return availability.reason === "unconfigured" ? { status: "skipped", reason: "unconfigured" } : failedGate("authentication_unavailable");
+  }
   if (ctx.privateSession) {
     await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
     });
-    return;
+    return { status: "skipped", reason: "private" };
   }
-  const readOnly = ctx.readOnlySession;
+  let readOnly = ctx.readOnlySession;
   if (readOnly) {
     await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
     });
   }
-  const light = await ctx.api.lightStatus().catch(() => void 0);
-  if (light === void 0) return;
+  const routing = await resolveStopWorkspaceRouting(ctx, cwd, stopSessionId);
+  if (routing.lookupFailed && !readOnly) return failedGate("routing_unavailable");
+  if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
+  if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
+  const light = await ctx.api.lightStatus(routing.accountId, {
+    maxRetries: 1,
+    signal: AbortSignal.timeout(3500)
+  }).catch(() => void 0);
+  if (light === void 0)
+    return readOnly ? { status: "skipped", reason: "read_only" } : failedGate("eligibility_unavailable", routing);
+  const routedCapture = await captureLevel(stopSessionId, Date.now(), routing.accountId);
+  if (routedCapture === "private") {
+    await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
+    });
+    return { status: "skipped", reason: "private" };
+  }
+  if (routedCapture === "read_only" && !readOnly) {
+    readOnly = true;
+    await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
+    });
+  }
+  if (light?.active && !readOnly && hasCaptureGap(host, stopSessionId))
+    return { status: "unconfirmed", reason: "checkpoint_gap" };
   if (light?.active && process.env.MEMLIN_LIGHT_WORKER !== "1") {
     startLightWorker(cwd, payload);
-    return;
+    return readOnly ? { status: "skipped", reason: "read_only" } : { status: "delegated", reason: "light_worker" };
   }
-  const routing = await resolveStopWorkspaceRouting(
-    ctx,
-    cwd,
-    payload.session_id ?? (payload.transcript_path ? sessionIdFromTranscriptPath(payload.transcript_path) : null)
-  );
   if (light?.active) {
-    if (!readOnly && light.capture_enabled && light.captures < 50 && light.cost_micros < 1e6)
-      await maybeScribeSession(ctx, payload, routing, true);
-    return;
+    if (readOnly) return { status: "skipped", reason: "read_only" };
+    if (!light.capture_enabled || light.captures >= 50 || light.cost_micros >= 1e6)
+      return { status: "skipped", reason: "light_capture_disabled" };
+    await maybeScribeSession(ctx, payload, routing, true);
+    return { status: "delegated", reason: "light_capture" };
   }
-  await Promise.allSettled([
+  if (!readOnly && hasCaptureGap(host, stopSessionId))
+    return maybeUpsertWorkingMemory(ctx, payload, routing, host);
+  const results = await Promise.allSettled([
     heartbeat(cwd),
     readOnly ? void 0 : maybeProposeMemory(ctx, payload, routing),
     readOnly ? void 0 : maybeScribeSession(ctx, payload, routing),
     maybeRecordOutcome(ctx, payload, routing),
     maybeRecordTurnTiming(ctx, payload, routing),
-    readOnly ? void 0 : maybeUpsertWorkingMemory(ctx, payload, routing)
+    readOnly ? void 0 : maybeUpsertWorkingMemory(ctx, payload, routing, host)
   ]);
   if (opts.urgentDecisionHost) {
     const urgent = await takeUrgentStopDecision({
@@ -31425,15 +38766,18 @@ async function runStopHandler(payload, opts = {}) {
     }).catch(() => null);
     if (urgent) process.stdout.write(JSON.stringify(urgent));
   }
+  if (readOnly) return { status: "skipped", reason: "read_only" };
+  const checkpoint = results[5];
+  return checkpoint.status === "fulfilled" && checkpoint.value ? checkpoint.value : { status: "unconfirmed", reason: "checkpoint_failed" };
 }
 
 // apps/windsurf-plugin/src/hook-io.ts
 function readHookInput() {
   return new Promise((resolve) => {
-    let data = "";
+    let data2 = "";
     const done = () => {
       try {
-        resolve(data.trim() ? JSON.parse(data) : null);
+        resolve(data2.trim() ? JSON.parse(data2) : null);
       } catch {
         resolve(null);
       }
@@ -31441,7 +38785,7 @@ function readHookInput() {
     const timer = setTimeout(done, 1e3);
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", (chunk) => {
-      data += chunk;
+      data2 += chunk;
     });
     process.stdin.on("end", () => {
       clearTimeout(timer);
@@ -31454,14 +38798,31 @@ function readHookInput() {
   });
 }
 
+// apps/windsurf-plugin/src/hooks/session.ts
+function initWindsurfSession(input) {
+  process.env.MEMLIN_HOST = "windsurf";
+  const transcriptPath = input?.tool_info?.transcript_path || input?.transcript_path;
+  const ids = [input?.session_id, input?.conversation_id, input?.trajectory_id].filter((id) => typeof id === "string" && !!id.trim()).map((id) => id.trim());
+  const sessionId = ids[0] ?? sessionIdFromTranscriptPath(transcriptPath);
+  if (sessionId) process.env.MEMLIN_SESSION_ID = sessionId;
+  else delete process.env.MEMLIN_SESSION_ID;
+  return {
+    sessionId,
+    transcriptPath,
+    aliasSessionIds: ids.slice(1),
+    prompt: input?.prompt || input?.tool_info?.user_prompt || "",
+    hasGap: () => hasCaptureGap("windsurf", sessionId) || ids.some((id) => id !== sessionId && hasCaptureGap("windsurf", id))
+  };
+}
+
 // apps/windsurf-plugin/src/hooks/stop.ts
 async function main() {
-  process.env.MEMLIN_HOST = "windsurf";
   const input = await readHookInput();
+  const { sessionId, transcriptPath } = initWindsurfSession(input);
   await runStopHandler({
-    transcript_path: input?.tool_info?.transcript_path ?? input?.transcript_path,
+    transcript_path: transcriptPath,
     cwd: input?.cwd ?? input?.workspace_roots?.[0],
-    session_id: input?.session_id ?? input?.conversation_id
+    session_id: sessionId ?? void 0
   });
   process.stdout.write("{}");
 }
