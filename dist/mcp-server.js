@@ -41410,7 +41410,7 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
   if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) {
     return "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval.";
   }
-  const instructions = checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
+  const instructions = checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
   const mode = isStatusRequest(task) ? "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
   if (!checkpoint && isStatusRequest(task)) return [instructions, mode].join(" ");
   return [
@@ -89139,6 +89139,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   blockedMs.startup_wait = Date.now() - startupWaitStartedAt;
   const conversationSearch = await conversationSearchPromise;
   const searchTask = conversationSearch.query;
+  const unresolvedFollowUp = !conversationSearch.source && (isReferenceOnlyTurn(args.task) || args.task === CONVERSATION_RECOVERY_TASK);
   if (accThresholdsErr) {
     console.warn(`[resolver] similarity-thresholds lookup failed: ${accThresholdsErr.message}`);
   } else if (accThresholds && accThresholds.similarity_thresholds) {
@@ -89278,10 +89279,8 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
       );
     }
     return Promise.all([
-      // Brand-guidelines context. Always-on (not semantic) — fetched directly
-      // from the project's chosen pointer (or the account default) and merged
-      // with any project-level override doc.
-      providerOnly ? Promise.resolve(null) : feed("brand-guidelines fetch", null, async () => {
+      // Optional profile only. Required documents and pins have their own lanes.
+      providerOnly || unresolvedFollowUp ? Promise.resolve(null) : feed("brand-guidelines fetch", null, async () => {
         const componentInfoById = /* @__PURE__ */ new Map();
         for (const [id4, info] of componentNameById) {
           componentInfoById.set(id4, {
@@ -98366,6 +98365,7 @@ async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader
   }
   await writePrivateState(state, now);
 }
+var HASH_CHUNK_BYTES = 1024 * 1024;
 function isPrivateAllowedWrite(method, pathAndQuery) {
   if (method === "GET") return true;
   const pathOnly = pathAndQuery.split("?")[0];
@@ -98380,7 +98380,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.55";
+  cachedAgentVersion = "0.1.56";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -101989,7 +101989,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.55";
+  const version5 = "0.1.56";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102726,7 +102726,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.55"?.trim();
+  const env = "0.1.56"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -103027,7 +103027,7 @@ async function joinHookResolve(args, routing) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.55",
+          plugin_version: "0.1.56",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }

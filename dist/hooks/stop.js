@@ -28242,8 +28242,7 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       const stat = await handle.stat();
       if (!stat.isFile()) throw new Error("Not a transcript file");
       const prefix = await fingerprintPrefix(handle, stat.size);
-      const after = await handle.stat();
-      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs)
+      if (!await unchangedTranscript(handle, transcriptPath, stat))
         throw new Error("Transcript changed while marking private boundary");
       floor = { ...prefix, bytes: stat.size, at: now };
     } catch {
@@ -28258,10 +28257,17 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
   }
   state.floors = { ...state.floors, [sessionId]: floor };
 }
+async function unchangedTranscript(handle, transcriptPath, before) {
+  const [after, linked] = await Promise.all([handle.stat(), fs6.lstat(transcriptPath)]);
+  return [after, linked].every(
+    (s) => s.isFile() && s.dev === before.dev && s.ino === before.ino && s.size === before.size && s.mtimeMs === before.mtimeMs && s.ctimeMs === before.ctimeMs
+  );
+}
+var HASH_CHUNK_BYTES = 1024 * 1024;
 async function fingerprintPrefix(handle, bytes) {
   const hash2 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
-  const buffer = Buffer.alloc(64 * 1024);
+  const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
   let offset2 = 0;
   let chars = 0;
   while (offset2 < bytes) {
@@ -28283,6 +28289,12 @@ async function fingerprintPrefix(handle, bytes) {
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
 }
+var CaptureVerificationError = class extends Error {
+  constructor() {
+    super("Could not verify the session transcript");
+    this.name = "CaptureVerificationError";
+  }
+};
 var digest = (text2) => createHash3("sha256").update(text2).digest("hex");
 async function sampleCaptureFloor(transcript) {
   const state = { sessions: {} };
@@ -28308,7 +28320,9 @@ async function currentCaptureBoundary(sessionId) {
   return digest(JSON.stringify(floor ?? null));
 }
 async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal) {
-  if (size <= 0 || size > 128 * 1024 * 1024) throw new Error("Invalid transcript size");
+  signal?.throwIfAborted();
+  if (!Number.isSafeInteger(size) || size <= 0 || (floor?.bytes ?? 0) > size)
+    throw new Error("Invalid transcript size");
   const transcript = digest(path9.resolve(transcriptPath));
   const boundary = digest(JSON.stringify(floor ?? null));
   for (const source of sources) {
@@ -28316,7 +28330,7 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
       throw new Error("Unverified transcript identity");
   }
   const hash2 = createHash3("sha256");
-  const buffer = Buffer.alloc(64 * 1024);
+  const buffer = Buffer.alloc(Math.min(size, HASH_CHUNK_BYTES));
   let offset2 = 0;
   const points = [...floor ? [floor] : [], ...sources].sort((a, b) => a.bytes - b.bytes);
   const advance2 = async (end) => {
@@ -28338,17 +28352,23 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
     if (hash2.copy().digest("hex") !== point.sha256) throw new Error("Changed transcript prefix");
   }
   if (includeCurrent) await advance2(size);
+  signal?.throwIfAborted();
   return { transcript, boundary, bytes: offset2, sha256: hash2.digest("hex") };
 }
 async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, rejectOversize = false, selectRecord, verification) {
   let handle;
   try {
-    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) return null;
+    verification?.signal?.throwIfAborted();
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new CaptureVerificationError();
     const floor = sessionId ? await captureFloor(sessionId) : void 0;
-    if (floor !== void 0 && !verifiedFloorShape(floor)) return unverifiableCaptureBoundary();
+    if (floor !== void 0 && !verifiedFloorShape(floor)) {
+      if (verification) throw new CaptureVerificationError();
+      return unverifiableCaptureBoundary();
+    }
     handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.size <= 0 || rejectOversize && stat.size > maxBytes) return null;
+    if (!stat.isFile() || stat.size <= 0 || rejectOversize && stat.size > maxBytes)
+      throw new CaptureVerificationError();
     if (!verification && floor && (stat.size < floor.bytes || (await fingerprintPrefix(handle, floor.bytes)).sha256 !== floor.sha256))
       return unverifiableCaptureBoundary();
     let source;
@@ -28359,7 +28379,8 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
         stat.size,
         floor,
         verification.previous,
-        true
+        true,
+        verification.signal
       );
     }
     const scanBytes = selectRecord ? 16 * 1024 * 1024 : maxBytes;
@@ -28367,78 +28388,69 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     let startsMidRecord = false;
     if (offset2 > 0) {
       const previous = Buffer.alloc(1);
-      await handle.read(previous, 0, 1, offset2 - 1);
+      if ((await handle.read(previous, 0, 1, offset2 - 1)).bytesRead !== 1)
+        throw new CaptureVerificationError();
       startsMidRecord = previous[0] !== 10;
     }
-    if (selectRecord) {
-      const raw2 = await selectedRecordTail(
-        handle,
-        offset2,
-        stat.size,
-        maxBytes,
-        startsMidRecord,
-        selectRecord
-      );
-      const after2 = await handle.stat();
-      if (after2.size !== stat.size || after2.mtimeMs !== stat.mtimeMs) return "";
-      if (source) verification.captured(source);
-      return raw2;
-    }
     const buffer = Buffer.alloc(stat.size - offset2);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset2);
-    let raw = buffer.subarray(0, bytesRead).toString("utf8");
-    if (startsMidRecord) {
-      const newline = raw.indexOf("\n");
-      raw = newline < 0 ? "" : raw.slice(newline + 1);
+    let filled = 0;
+    while (filled < buffer.length) {
+      verification?.signal?.throwIfAborted();
+      const { bytesRead } = await handle.read(
+        buffer,
+        filled,
+        buffer.length - filled,
+        offset2 + filled
+      );
+      if (!bytesRead) throw new CaptureVerificationError();
+      filled += bytesRead;
     }
-    const after = await handle.stat();
-    if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) return "";
+    let start = 0;
+    if (startsMidRecord) {
+      const newline = buffer.indexOf(10);
+      if (verification && offset2 > (floor?.bytes ?? 0) && (newline < 0 || newline === buffer.length - 1))
+        throw new CaptureVerificationError();
+      start = newline < 0 ? buffer.length : newline + 1;
+    }
+    if (offset2 > (floor?.bytes ?? 0)) verification?.clipped?.();
+    const records = buffer.subarray(start);
+    const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
+    const raw = selectRecord ? selectedRecordTail(records, maxBytes, decoder, selectRecord, verification?.clipped) : decoder.decode(records);
+    if (source && sessionId && await currentCaptureBoundary(sessionId) !== source.boundary || !await unchangedTranscript(handle, transcriptPath, stat)) {
+      if (verification) throw new CaptureVerificationError();
+      return "";
+    }
+    verification?.signal?.throwIfAborted();
+    if (source) verification.captured(source);
     return raw;
   } catch {
+    if (verification) throw new CaptureVerificationError();
     return null;
   } finally {
     await handle?.close().catch(() => {
     });
   }
 }
-async function selectedRecordTail(handle, offset2, end, maxBytes, discardFirst, selectRecord) {
-  const buffer = Buffer.alloc(64 * 1024);
-  const decoder = new StringDecoder("utf8");
+function selectedRecordTail(records, maxBytes, decoder, selectRecord, clipped) {
   const kept = [];
   let keptBytes = 0;
-  let pending = "";
-  const retain = (line) => {
-    const text2 = selectRecord(line);
-    if (!text2) return;
+  for (let end = records.length; end > 0; ) {
+    const newline = records.lastIndexOf(10, end - 1);
+    const line = records.subarray(newline + 1, end);
+    end = newline;
+    if (!line.length) continue;
+    const text2 = selectRecord(decoder.decode(line));
+    if (!text2) continue;
     const bytes = Buffer.byteLength(text2) + 1;
     if (bytes > maxBytes) throw new Error("Capture record exceeds retained-message budget");
-    while (kept.length && keptBytes + bytes > maxBytes) keptBytes -= kept.shift().bytes;
-    kept.push({ text: text2, bytes });
-    keptBytes += bytes;
-  };
-  while (offset2 < end) {
-    const { bytesRead } = await handle.read(
-      buffer,
-      0,
-      Math.min(buffer.length, end - offset2),
-      offset2
-    );
-    if (!bytesRead) throw new Error("Transcript changed while reading");
-    offset2 += bytesRead;
-    pending += decoder.write(buffer.subarray(0, bytesRead));
-    let newline;
-    while ((newline = pending.indexOf("\n")) >= 0) {
-      const line = pending.slice(0, newline);
-      pending = pending.slice(newline + 1);
-      if (discardFirst) discardFirst = false;
-      else retain(line);
+    if (keptBytes + bytes > maxBytes) {
+      clipped?.();
+      break;
     }
-    if (discardFirst) pending = "";
-    if (pending.length > 2 * 1024 * 1024) throw new Error("Capture record exceeds scan budget");
+    kept.push(text2);
+    keptBytes += bytes;
   }
-  pending += decoder.end();
-  if (!discardFirst && pending) retain(pending);
-  return kept.map(({ text: text2 }) => text2).join("\n");
+  return kept.reverse().join("\n");
 }
 function unverifiableCaptureBoundary() {
   process.stderr.write(
@@ -28466,7 +28478,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.55";
+  cachedAgentVersion = "0.1.56";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -37681,6 +37693,11 @@ function getSessionFeature(state, identity, now = Date.now()) {
 
 // packages/plugin-core/dist/stop-handler.js
 init_dist();
+var ProtectedCheckpointError = class extends Error {
+  constructor() {
+    super("Working memory is rejected, archived or superseded");
+  }
+};
 var MEMORABLE_USER_PATTERNS = [
   // Explicit memory triggers.
   /\b(remember|save|note|memorize|don['’]?t forget) (this|that|it)\b/i,
@@ -37740,6 +37757,7 @@ async function readTranscriptTail(transcriptPath, maxBytes) {
 }
 async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscriptPath(transcriptPath), verification) {
   let capturedSource;
+  let clipped = false;
   const raw = await readCaptureTranscriptTail(
     transcriptPath,
     sessionId,
@@ -37750,19 +37768,27 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
         const turn = parseTranscriptTurn(JSON.parse(line));
         return turn ? JSON.stringify(turn) : null;
       } catch {
+        if (verification && line.trim()) throw new CaptureVerificationError();
         return null;
       }
     },
     verification ? {
       previous: verification.previous,
+      clipped: () => {
+        clipped = true;
+      },
+      signal: verification.signal,
       captured: (value) => {
         capturedSource = value;
       }
     } : void 0
   );
-  if (!raw) return null;
+  if (!raw) {
+    if (clipped) throw new CaptureVerificationError();
+    return null;
+  }
   const lines = raw.split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return null;
+  if (lines.length < 2 && !clipped) return null;
   let assistantText = "";
   const userTexts = [];
   const userIds = [];
@@ -37803,7 +37829,12 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     if (foundAssistant && turn.role === "assistant" && (turn.phase === "final" || userTexts.length && turn.phase === "unknown"))
       break;
   }
-  if (!userTexts.length || !assistantText) return null;
+  if (!userTexts.length || !assistantText) {
+    if (clipped) throw new CaptureVerificationError();
+    return null;
+  }
+  if (verification && redactSecretShapes(userTexts.join("\n\n")).redacted.trim().length > SESSION_CAPTURE_MESSAGE_MAX_CHARS)
+    throw new CaptureVerificationError();
   if (capturedSource)
     verification.captured({
       ...capturedSource,
@@ -38468,9 +38499,13 @@ async function writeSessionWorkingMemory(api, input) {
     const previous2 = docs[0] ? await api.getDocument(docs[0].id, callOpts) : null;
     signal.throwIfAborted();
     const scope = input.projectId ? "project" : "team";
-    if (previous2 && (previous2.id !== docs[0].id || previous2.account_id !== input.accountId || previous2.project_id !== input.projectId || previous2.scope !== scope || previous2.path !== path24 || previous2.kind !== "memory" || previous2.locked_to_owners || previous2.metadata?.memory_type !== "working" || previous2.metadata?.session_id !== input.sessionId || !Number.isInteger(previous2.version_number) || previous2.version_number < 1 || ["rejected", "archived", "superseded"].includes(previous2.status ?? "") || ["rejected", "archived", "superseded"].includes(String(previous2.metadata?.status ?? "")))) {
-      throw new Error("working memory identity or lifecycle does not permit automatic capture");
+    if (previous2 && (previous2.id !== docs[0].id || previous2.account_id !== input.accountId || previous2.project_id !== input.projectId || previous2.scope !== scope || previous2.path !== path24 || previous2.kind !== "memory" || previous2.locked_to_owners || previous2.metadata?.memory_type !== "working" || previous2.metadata?.session_id !== input.sessionId || !Number.isInteger(previous2.version_number) || previous2.version_number < 1)) {
+      throw new Error("working memory identity does not permit automatic capture");
     }
+    if (previous2 && [previous2.status, previous2.metadata?.status].some(
+      (status) => ["rejected", "archived", "superseded"].includes(String(status))
+    ))
+      throw new ProtectedCheckpointError();
     return previous2;
   };
   let previous = await readCurrent();
@@ -38751,9 +38786,19 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
     ];
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
+      signal: AbortSignal.timeout(4e3),
       captured: (value) => {
         source = value;
       }
+    }).catch(async (error40) => {
+      if (error40 instanceof CaptureVerificationError && !acknowledge) {
+        await recordCaptureGap(
+          scope,
+          () => sampleCaptureFloor(payload.transcript_path ?? null),
+          transcriptSessionId
+        );
+      }
+      throw error40;
     });
     if (!exchange || !source) {
       if (pending.length) throw new CheckpointRecoveryConflict();
@@ -38796,6 +38841,10 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
     log(`working memory: ${result.status} (v${result.version})`);
     return { status: "confirmed", reason: result.status };
   } catch (err) {
+    if (err instanceof ProtectedCheckpointError)
+      return { status: "unconfirmed", reason: "checkpoint_protected" };
+    if (err instanceof CaptureVerificationError)
+      return { status: "unconfirmed", reason: "transcript_unverified" };
     await isolateDeniedTurn(err, sessionId, routing.accountId, payload.transcript_path);
     return {
       status: "unconfirmed",
@@ -38810,7 +38859,7 @@ async function runStopHandler(payload, opts = {}) {
   if (result.reason !== "private") log(`session checkpoint: ${JSON.stringify(result)}`);
   if (result.status === "unconfirmed") {
     process.stderr.write(
-      result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
+      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
 `
     );
   }

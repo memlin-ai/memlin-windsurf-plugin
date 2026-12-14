@@ -28002,8 +28002,7 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       const stat = await handle.stat();
       if (!stat.isFile()) throw new Error("Not a transcript file");
       const prefix = await fingerprintPrefix(handle, stat.size);
-      const after = await handle.stat();
-      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs)
+      if (!await unchangedTranscript(handle, transcriptPath, stat))
         throw new Error("Transcript changed while marking private boundary");
       floor = { ...prefix, bytes: stat.size, at: now };
     } catch {
@@ -28018,10 +28017,17 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
   }
   state.floors = { ...state.floors, [sessionId]: floor };
 }
+async function unchangedTranscript(handle, transcriptPath, before) {
+  const [after, linked] = await Promise.all([handle.stat(), fs7.lstat(transcriptPath)]);
+  return [after, linked].every(
+    (s) => s.isFile() && s.dev === before.dev && s.ino === before.ino && s.size === before.size && s.mtimeMs === before.mtimeMs && s.ctimeMs === before.ctimeMs
+  );
+}
+var HASH_CHUNK_BYTES = 1024 * 1024;
 async function fingerprintPrefix(handle, bytes) {
   const hash2 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
-  const buffer = Buffer.alloc(64 * 1024);
+  const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
   let offset2 = 0;
   let chars = 0;
   while (offset2 < bytes) {
@@ -28093,7 +28099,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.55";
+  cachedAgentVersion = "0.1.56";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
