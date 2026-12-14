@@ -28107,6 +28107,169 @@ import { StringDecoder } from "node:string_decoder";
 import path9 from "node:path";
 import os8 from "node:os";
 init_atomic_rename();
+
+// packages/plugin-core/dist/transcript.js
+function sessionIdFromTranscriptPath(p) {
+  const stem = p?.split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
+  return stem || null;
+}
+function object2(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function parseTranscriptTurn(value, includeHarnessMarker = false) {
+  const row = object2(value);
+  if (!row || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return null;
+  if (row.type === "api-request-blob") return null;
+  const codex = row.type === "response_item";
+  let message = codex ? object2(row.payload) : object2(row.message) ?? row;
+  if (!codex && !message?.role) {
+    if (typeof row.userMessage === "string") message = { role: "user", content: row.userMessage };
+    else if (typeof row.assistantMessage === "string")
+      message = { role: "assistant", content: row.assistantMessage };
+  }
+  if (!message || codex && message.type !== "message" || message.role !== "user" && message.role !== "assistant")
+    return null;
+  if (message.isMeta || message.isCompactSummary || message.isVisibleInTranscriptOnly || ["analysis", "summary"].includes(message.channel ?? row.channel))
+    return null;
+  const role = message.role;
+  if (row.type === "user" && row.rowSource === "local" && typeof row.sessionId === "string" && typeof row.promptId === "string" && row.promptSource === void 0 && row.turnOrigin === void 0 && typeof message.content === "string" && (/^\s*<command-name>\/compact<\/command-name>\s*<command-message>compact<\/command-message>\s*<command-args>\s*<\/command-args>\s*$/.test(
+    message.content
+  ) || /^\s*<local-command-stdout>[\s\S]*<\/local-command-stdout>\s*$/.test(message.content)))
+    return null;
+  const blocked = {
+    role,
+    content: "",
+    phase: "unknown",
+    ownerEvidence: false,
+    captureBlocked: true
+  };
+  if (message.phase != null && !["commentary", "partial_answer", "final_answer"].includes(message.phase))
+    return blocked;
+  let metadata = message.internal_chat_message_metadata_passthrough;
+  if (typeof metadata === "string") {
+    try {
+      metadata = JSON.parse(metadata);
+    } catch {
+      return blocked;
+    }
+  }
+  if (metadata != null && !object2(metadata)) return blocked;
+  const attribution = metadata?.content_item_metadata;
+  if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
+    return blocked;
+  if (includeHarnessMarker && codex && role === "user" && Array.isArray(attribution) && attribution.length > 0 && attribution.every(
+    (part, i) => part?.provenance?.type === "harness" && message.content[i]?.type === "input_text" && typeof message.content[i].text === "string"
+  ))
+    return { role, content: "", phase: "unknown", ownerEvidence: false, harnessOnly: true };
+  let ownerEvidence = !codex && role === "user";
+  let content;
+  if (typeof message.content === "string" && !codex) content = message.content;
+  else if (Array.isArray(message.content)) {
+    const owned = [];
+    const unknown2 = [];
+    for (const [index, raw] of message.content.entries()) {
+      const part = object2(raw);
+      if (!part) continue;
+      if (!codex && role === "assistant" && part.type === "tool_use") {
+        unknown2.push(part);
+        continue;
+      }
+      const textType = codex ? role === "user" ? "input_text" : "output_text" : "text";
+      if (part.type !== textType || typeof part.text !== "string") continue;
+      const text2 = { type: "text", text: part.text };
+      if (!codex || role === "assistant") {
+        unknown2.push(text2);
+        continue;
+      }
+      const source = object2(attribution?.[index]);
+      const provenance = object2(source?.provenance)?.type;
+      if (provenance === "user") owned.push(text2);
+      else if ((provenance === void 0 || provenance === "unknown" || provenance === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
+        unknown2.push(text2);
+    }
+    if (codex && role === "user") ownerEvidence = owned.length > 0;
+    content = owned.length ? owned : unknown2;
+  } else return null;
+  if (typeof content === "string" ? !content.trim() : !content.length) return null;
+  const phase = message.phase === "final_answer" || message.stop_reason === "end_turn" ? "final" : message.phase === "commentary" || message.phase === "partial_answer" || message.stop_reason === "tool_use" || Array.isArray(content) && content.some((part) => part.type === "tool_use") ? "commentary" : "unknown";
+  return {
+    role,
+    content,
+    phase,
+    ownerEvidence,
+    ...typeof message.id === "string" && message.id ? { id: message.id } : typeof row.uuid === "string" && row.uuid ? { id: row.uuid } : {}
+  };
+}
+function flattenCaptureTranscript(raw, includeTools = false) {
+  const turns = [];
+  let awaitingAnswer = false;
+  let automatedReply = false;
+  for (const line of raw.split("\n")) {
+    let turn;
+    try {
+      turn = parseTranscriptTurn(JSON.parse(line), true);
+    } catch {
+      continue;
+    }
+    if (!turn) continue;
+    if (turn.harnessOnly) {
+      if (!awaitingAnswer) automatedReply = true;
+      continue;
+    }
+    if (turn.role === "user") {
+      automatedReply = false;
+      awaitingAnswer = turn.ownerEvidence;
+    } else {
+      const skip = automatedReply;
+      if (turn.phase === "final") {
+        awaitingAnswer = false;
+        automatedReply = false;
+      }
+      if (skip) continue;
+    }
+    const text2 = (includeTools ? flattenForScribe(turn.content) : typeof turn.content === "string" ? turn.content : turn.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n")).trim();
+    if (!text2) continue;
+    const role = turn.role === "user" && !turn.ownerEvidence ? "Unattributed context (not verified owner instructions)" : turn.role;
+    turns.push(`### ${role}
+${text2}`);
+  }
+  return turns.join("\n\n");
+}
+function summarizeToolUse(b) {
+  const n = b.name || "tool";
+  const i = b.input ?? {};
+  if (n === "TodoWrite") return null;
+  const filePath = typeof i.file_path === "string" ? i.file_path : null;
+  if (filePath && ["Edit", "Write", "Read", "NotebookEdit"].includes(n)) {
+    return `[${n} ${filePath}]`;
+  }
+  if (n === "Bash" && typeof i.command === "string") {
+    return `[Bash] ${i.command.replace(/\s+/g, " ").slice(0, 160)}`;
+  }
+  const pattern = typeof i.pattern === "string" ? i.pattern : typeof i.query === "string" ? i.query : null;
+  if (pattern && (n === "Grep" || n === "Glob")) return `[${n} ${pattern}]`;
+  if ((n === "Agent" || n === "Task") && typeof i.description === "string") {
+    return `[Agent: ${i.description}]`;
+  }
+  return `[${n}]`;
+}
+function flattenForScribe(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts = [];
+  for (const b of content) {
+    if (!b || !b.type) continue;
+    if (b.type === "text") {
+      if (b.text) parts.push(b.text);
+    } else if (b.type === "tool_use") {
+      const s = summarizeToolUse(b);
+      if (s) parts.push(s);
+    }
+  }
+  return parts.join("\n");
+}
+
+// packages/plugin-core/dist/private-mode.js
 var PRIVATE_HEADER = "Memlin-Private";
 var PRIVATE_UNTIL_HEADER = "Memlin-Private-Until";
 var PRIVATE_LEVEL_HEADER = "Memlin-Private-Level";
@@ -28194,6 +28357,9 @@ async function captureLevel(sessionId = currentSessionId(), now = Date.now(), ac
   if (asked.includes("private") && !denied) return "private";
   return asked.includes("read_only") ? "read_only" : null;
 }
+async function isPrivateSession(sessionId = currentSessionId(), now = Date.now(), accountId = null) {
+  return await captureLevel(sessionId, now, accountId) === "private";
+}
 function accountDenied(state, accountId, now) {
   const entry = state.denied?.[accountId];
   return Boolean(entry && now - entry.at <= DENIED_TTL_MS);
@@ -28251,9 +28417,12 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       });
     }
   }
+  rememberFloor(state, sessionId, floor);
+}
+function rememberFloor(state, sessionId, floor) {
   const prev = state.floors?.[sessionId];
   if (prev?.chars === null || prev && floor.chars !== null && prev.chars > floor.chars) {
-    floor = { chars: null, at: now };
+    floor = { chars: null, at: floor.at };
   }
   state.floors = { ...state.floors, [sessionId]: floor };
 }
@@ -28301,7 +28470,15 @@ async function sampleCaptureFloor(transcript) {
   await raiseFloor(state, "sample", transcript, Date.now());
   return state.floors.sample;
 }
+function pendingPrivateFloors(sessionId) {
+  return path9.join(path9.dirname(stateFile()), "pending-private-floors", digest(sessionId));
+}
 async function captureFloor(sessionId) {
+  try {
+    if ((await fs6.readdir(pendingPrivateFloors(sessionId))).length) return { chars: null, at: 0 };
+  } catch (error40) {
+    if (error40.code !== "ENOENT") throw error40;
+  }
   const [state, cutoffs] = await Promise.all([readPrivateState(), excludedFloors(sessionId)]);
   let floor = state.floors?.[sessionId];
   for (const value of cutoffs) {
@@ -28460,9 +28637,19 @@ function unverifiableCaptureBoundary() {
 }
 async function markPrivateTranscript(sessionId, transcriptPath, now = Date.now()) {
   if (!sessionId) return;
+  const ids = /* @__PURE__ */ new Set([sessionId, sessionIdFromTranscriptPath(transcriptPath) ?? sessionId]);
+  const pending = await Promise.all(
+    [...ids].map(async (id) => {
+      const dir = pendingPrivateFloors(id);
+      await fs6.mkdir(dir, { recursive: true, mode: 448 });
+      return fs6.mkdtemp(path9.join(dir, "pending-"));
+    })
+  );
+  const floor = await sampleCaptureFloor(transcriptPath);
   const state = await readPrivateState();
-  await raiseFloor(state, sessionId, transcriptPath, now);
+  for (const id of ids) rememberFloor(state, id, { ...floor, at: now });
   await writePrivateState(state, now);
+  await Promise.all(pending.map((dir) => fs6.rmdir(dir)));
 }
 function isPrivateAllowedWrite(method, pathAndQuery) {
   if (method === "GET") return true;
@@ -28478,7 +28665,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.56";
+  cachedAgentVersion = "0.1.57";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29978,6 +30165,20 @@ function exitHook(code, maxDrainMs = HOOK_WATCHDOG_MS) {
   void closeHttpSockets();
   setTimeout(() => process.exit(), maxDrainMs).unref();
 }
+async function runStopHook(main2, defaultReply) {
+  const deadlineAt = Date.now() + Math.max(0, Math.floor(11e3 - performance.now()));
+  try {
+    const result = await withHookDeadline(() => main2(deadlineAt), 12250 - performance.now());
+    if (result?.decisionEmitted || result?.reason === "done_gate") defaultReply = void 0;
+  } catch {
+  } finally {
+    try {
+      if (defaultReply) process.stdout.write(defaultReply);
+    } finally {
+      exitHook(0, Math.max(1, Math.min(500, 13e3 - performance.now())));
+    }
+  }
+}
 
 // packages/plugin-core/dist/client.js
 init_auth_refusal();
@@ -30128,16 +30329,19 @@ function nativeFollowUpDecision(message) {
 ${m.text}`
   };
 }
-async function runRemoteSessionHook(input, host, phase, allowDelivery = false) {
+async function runRemoteSessionHook(input, host, phase, allowDelivery = false, signal) {
   if (process.env.MEMLIN_REMOTE_CONTROL_MANAGED === "1") return false;
   const cwd = input.cwd ?? process.cwd(), session = input.session_id;
   if (!session || session.length > 256) return false;
-  try {
+  let delivered = false;
+  const report = async (budget) => {
     const bound = await remoteReportingWorkspace(cwd);
-    if (!bound?.project_id || !bound.account_id || bound.hazard !== "none") return false;
-    const ctx = await getApi({ cwd });
-    if (!ctx) return false;
-    if (ctx.privateSession) return false;
+    if (!bound?.project_id || !bound.account_id || bound.hazard !== "none") return;
+    budget?.throwIfAborted();
+    const ctx = await getApi({ cwd, signal: budget });
+    if (!ctx || ctx.privateSession) return;
+    if (await isPrivateSession(session, Date.now(), bound.account_id)) return;
+    budget?.throwIfAborted();
     const args = { accountId: bound.account_id, agentKind: host, requestTimeoutMs: 1800 };
     const text2 = redactSecretShapes(
       phase === "prompt" ? input.prompt ?? "" : phase === "stop" ? input.last_assistant_message ?? "" : input.tool_name ? `Using ${input.tool_name}` : ""
@@ -30154,8 +30358,9 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false) {
     };
     const result = await ctx.api.nativeSessionHook(payload, args);
     const decision = allowDelivery ? nativeFollowUpDecision(result.message) : null;
-    if (!decision) return false;
+    if (!decision || budget?.aborted) return;
     process.stdout.write(JSON.stringify(decision));
+    delivered = true;
     await ctx.api.nativeSessionHook(
       {
         ...payload,
@@ -30168,150 +30373,13 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false) {
       args
     ).catch(() => {
     });
-    return true;
+  };
+  try {
+    if (signal) await withHookDeadline(report, 2400, signal);
+    else await report();
   } catch {
-    return false;
   }
-}
-
-// packages/plugin-core/dist/transcript.js
-function sessionIdFromTranscriptPath(p) {
-  const stem = p?.split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
-  return stem || null;
-}
-function object2(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
-}
-function parseTranscriptTurn(value) {
-  const row = object2(value);
-  if (!row || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return null;
-  if (row.type === "api-request-blob") return null;
-  const codex = row.type === "response_item";
-  let message = codex ? object2(row.payload) : object2(row.message) ?? row;
-  if (!codex && !message?.role) {
-    if (typeof row.userMessage === "string") message = { role: "user", content: row.userMessage };
-    else if (typeof row.assistantMessage === "string")
-      message = { role: "assistant", content: row.assistantMessage };
-  }
-  if (!message || codex && message.type !== "message" || message.role !== "user" && message.role !== "assistant")
-    return null;
-  if (message.isMeta || message.isCompactSummary || message.isVisibleInTranscriptOnly || ["analysis", "summary"].includes(message.channel ?? row.channel))
-    return null;
-  const role = message.role;
-  if (row.type === "user" && row.rowSource === "local" && typeof row.sessionId === "string" && typeof row.promptId === "string" && row.promptSource === void 0 && row.turnOrigin === void 0 && typeof message.content === "string" && (/^\s*<command-name>\/compact<\/command-name>\s*<command-message>compact<\/command-message>\s*<command-args>\s*<\/command-args>\s*$/.test(
-    message.content
-  ) || /^\s*<local-command-stdout>[\s\S]*<\/local-command-stdout>\s*$/.test(message.content)))
-    return null;
-  const blocked = {
-    role,
-    content: "",
-    phase: "unknown",
-    ownerEvidence: false,
-    captureBlocked: true
-  };
-  if (message.phase != null && !["commentary", "partial_answer", "final_answer"].includes(message.phase))
-    return blocked;
-  let metadata = message.internal_chat_message_metadata_passthrough;
-  if (typeof metadata === "string") {
-    try {
-      metadata = JSON.parse(metadata);
-    } catch {
-      return blocked;
-    }
-  }
-  if (metadata != null && !object2(metadata)) return blocked;
-  const attribution = metadata?.content_item_metadata;
-  if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
-    return blocked;
-  let ownerEvidence = !codex && role === "user";
-  let content;
-  if (typeof message.content === "string" && !codex) content = message.content;
-  else if (Array.isArray(message.content)) {
-    const owned = [];
-    const unknown2 = [];
-    for (const [index, raw] of message.content.entries()) {
-      const part = object2(raw);
-      if (!part) continue;
-      if (!codex && role === "assistant" && part.type === "tool_use") {
-        unknown2.push(part);
-        continue;
-      }
-      const textType = codex ? role === "user" ? "input_text" : "output_text" : "text";
-      if (part.type !== textType || typeof part.text !== "string") continue;
-      const text2 = { type: "text", text: part.text };
-      if (!codex || role === "assistant") {
-        unknown2.push(text2);
-        continue;
-      }
-      const source = object2(attribution?.[index]);
-      const provenance = object2(source?.provenance)?.type;
-      if (provenance === "user") owned.push(text2);
-      else if ((provenance === void 0 || provenance === "unknown" || provenance === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
-        unknown2.push(text2);
-    }
-    if (codex && role === "user") ownerEvidence = owned.length > 0;
-    content = owned.length ? owned : unknown2;
-  } else return null;
-  if (typeof content === "string" ? !content.trim() : !content.length) return null;
-  const phase = message.phase === "final_answer" || message.stop_reason === "end_turn" ? "final" : message.phase === "commentary" || message.phase === "partial_answer" || message.stop_reason === "tool_use" || Array.isArray(content) && content.some((part) => part.type === "tool_use") ? "commentary" : "unknown";
-  return {
-    role,
-    content,
-    phase,
-    ownerEvidence,
-    ...typeof message.id === "string" && message.id ? { id: message.id } : typeof row.uuid === "string" && row.uuid ? { id: row.uuid } : {}
-  };
-}
-function flattenCaptureTranscript(raw, includeTools = false) {
-  const turns = [];
-  for (const line of raw.split("\n")) {
-    let turn;
-    try {
-      turn = parseTranscriptTurn(JSON.parse(line));
-    } catch {
-      continue;
-    }
-    if (!turn) continue;
-    const text2 = (includeTools ? flattenForScribe(turn.content) : typeof turn.content === "string" ? turn.content : turn.content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n")).trim();
-    if (!text2) continue;
-    const role = turn.role === "user" && !turn.ownerEvidence ? "Unattributed context (not verified owner instructions)" : turn.role;
-    turns.push(`### ${role}
-${text2}`);
-  }
-  return turns.join("\n\n");
-}
-function summarizeToolUse(b) {
-  const n = b.name || "tool";
-  const i = b.input ?? {};
-  if (n === "TodoWrite") return null;
-  const filePath = typeof i.file_path === "string" ? i.file_path : null;
-  if (filePath && ["Edit", "Write", "Read", "NotebookEdit"].includes(n)) {
-    return `[${n} ${filePath}]`;
-  }
-  if (n === "Bash" && typeof i.command === "string") {
-    return `[Bash] ${i.command.replace(/\s+/g, " ").slice(0, 160)}`;
-  }
-  const pattern = typeof i.pattern === "string" ? i.pattern : typeof i.query === "string" ? i.query : null;
-  if (pattern && (n === "Grep" || n === "Glob")) return `[${n} ${pattern}]`;
-  if ((n === "Agent" || n === "Task") && typeof i.description === "string") {
-    return `[Agent: ${i.description}]`;
-  }
-  return `[${n}]`;
-}
-function flattenForScribe(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const parts = [];
-  for (const b of content) {
-    if (!b || !b.type) continue;
-    if (b.type === "text") {
-      if (b.text) parts.push(b.text);
-    } else if (b.type === "tool_use") {
-      const s = summarizeToolUse(b);
-      if (s) parts.push(s);
-    }
-  }
-  return parts.join("\n");
+  return delivered;
 }
 
 // packages/plugin-core/dist/light-transcript.js
@@ -30352,7 +30420,8 @@ function startLightWorker(cwd, payload) {
 
 // packages/plugin-core/dist/stop-handler.js
 init_dist();
-import { execSync as execSync2 } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash as createHash6 } from "node:crypto";
 import { promises as fs17, constants as fsConstants3 } from "node:fs";
 
@@ -30668,7 +30737,6 @@ init_workspace_binding();
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
-import { execFileSync as execFileSync3 } from "node:child_process";
 import { promises as fs14 } from "node:fs";
 import path20 from "node:path";
 
@@ -36544,6 +36612,14 @@ function editedPathsFromHook(toolName, toolInput) {
 }
 
 // packages/plugin-core/dist/done-gate-checkouts.js
+var DoneGateTimeout = class extends Error {
+};
+function remainingGateTime(deadlineAt) {
+  if (deadlineAt === void 0) return Infinity;
+  const remaining = Math.floor(deadlineAt - Date.now());
+  if (!Number.isFinite(remaining) || remaining <= 0) throw new DoneGateTimeout();
+  return remaining;
+}
 function literal3(node) {
   const value = node;
   if (value?.type === "Literal" && typeof value.value === "string") return value.value;
@@ -36698,7 +36774,7 @@ function knownLargeNonTool(bytes, needUser) {
   if (type === "event_msg") return payload[1] === "item_completed";
   return payload[1] === "function_call_output" || payload[1] === "custom_tool_call_output" || payload[1] === "message" && !needUser;
 }
-async function transcriptDeliveryLocations(file2, cwd, inspectUser) {
+async function transcriptDeliveryLocations(file2, cwd, inspectUser, deadlineAt) {
   const locations = /* @__PURE__ */ new Map();
   let handle;
   const chunk = Buffer.allocUnsafe(MAX_RECORD_BYTES);
@@ -36707,6 +36783,7 @@ async function transcriptDeliveryLocations(file2, cwd, inspectUser) {
   let complete = true;
   const toolRecord = /"type"\s*:\s*"(?:function_call|custom_tool_call|tool_use)"/;
   const consume = () => {
+    remainingGateTime(deadlineAt);
     const bytes = pending.subarray(0, Math.min(length, MAX_RECORD_BYTES));
     const oversized = length > MAX_RECORD_BYTES;
     length = 0;
@@ -36734,9 +36811,11 @@ async function transcriptDeliveryLocations(file2, cwd, inspectUser) {
     }
   };
   try {
+    remainingGateTime(deadlineAt);
     handle = await fs13.open(file2, "r");
     let total = 0;
     while (complete) {
+      remainingGateTime(deadlineAt);
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
       if (!bytesRead) break;
       total += bytesRead;
@@ -36755,61 +36834,64 @@ async function transcriptDeliveryLocations(file2, cwd, inspectUser) {
       }
     }
     if (length && complete) consume();
-  } catch {
+  } catch (error40) {
+    if (error40 instanceof DoneGateTimeout) throw error40;
     complete = false;
   } finally {
     await handle?.close().catch(() => {
     });
   }
+  remainingGateTime(deadlineAt);
   return { locations: [...locations.values()], complete };
 }
-function git(args, cwd) {
+function gitForGate(args, cwd, deadlineAt, { timeoutMs = 1e3, input, quiet } = {}) {
+  const timeout = Math.min(timeoutMs, remainingGateTime(deadlineAt));
+  let result = null;
   try {
-    return execFileSync2("git", args, {
+    const output = execFileSync2("git", args, {
       cwd,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 1e3
-    }).trim();
-  } catch {
-    return null;
+      input,
+      stdio: [input === void 0 ? "ignore" : "pipe", quiet ? "ignore" : "pipe", "ignore"],
+      timeout,
+      killSignal: "SIGKILL"
+    });
+    result = quiet ? "" : output.trim();
+  } catch (error40) {
+    if (error40.code === "ETIMEDOUT") throw new DoneGateTimeout();
   }
+  remainingGateTime(deadlineAt);
+  return result;
 }
-function repositoryRemote(cwd) {
-  return normalizeGitRemote(git(["remote", "get-url", "origin"], cwd));
+function repositoryRemote(cwd, deadlineAt) {
+  return normalizeGitRemote(gitForGate(["remote", "get-url", "origin"], cwd, deadlineAt));
 }
-function commonDirectory(cwd) {
-  const common2 = git(["rev-parse", "--git-common-dir"], cwd);
+function commonDirectory(cwd, deadlineAt) {
+  const common2 = gitForGate(["rev-parse", "--git-common-dir"], cwd, deadlineAt);
   try {
     return common2 ? realpathSync3(path19.resolve(cwd, common2)) : null;
   } catch {
     return null;
   }
 }
-function allIgnored(files, cwd) {
-  try {
-    const ignored = execFileSync2("git", ["check-ignore", "-z", "--stdin"], {
-      cwd,
-      encoding: "utf8",
-      input: files.join("\0") + "\0",
-      stdio: ["pipe", "pipe", "ignore"],
-      timeout: 1e3
-    });
-    const matches = new Set(ignored.split("\0"));
-    return files.every((file2) => matches.has(file2));
-  } catch {
-    return false;
-  }
+function allIgnored(files, cwd, deadlineAt) {
+  const ignored = gitForGate(["check-ignore", "-z", "--stdin"], cwd, deadlineAt, {
+    input: files.join("\0") + "\0"
+  });
+  if (!ignored) return false;
+  const matches = new Set(ignored.split("\0"));
+  return files.every((file2) => matches.has(file2));
 }
-function deliveryCheckouts(cwd, locations, complete, strict = false) {
-  const fallback = git(["rev-parse", "--show-toplevel"], cwd) || cwd;
+function deliveryCheckouts(cwd, locations, complete, strict = false, deadlineAt) {
+  const fallback = gitForGate(["rev-parse", "--show-toplevel"], cwd, deadlineAt) || cwd;
   const unverified = () => {
+    remainingGateTime(deadlineAt);
     if (strict) throw new Error("the full set of edited checkouts could not be verified");
     return [fallback];
   };
   if (!complete) return unverified();
-  const origin = repositoryRemote(fallback);
-  const common2 = commonDirectory(fallback);
+  const origin = repositoryRemote(fallback, deadlineAt);
+  const common2 = commonDirectory(fallback, deadlineAt);
   const roots = [];
   const directories = /* @__PURE__ */ new Map();
   const checkouts = /* @__PURE__ */ new Map();
@@ -36818,6 +36900,7 @@ function deliveryCheckouts(cwd, locations, complete, strict = false) {
   );
   if (unique.size > MAX_LOCATIONS) return unverified();
   for (const location of unique.values()) {
+    remainingGateTime(deadlineAt);
     let dir = location.file ? path19.dirname(location.path) : location.path;
     while (!existsSync3(dir) && path19.dirname(dir) !== dir) dir = path19.dirname(dir);
     try {
@@ -36829,7 +36912,7 @@ function deliveryCheckouts(cwd, locations, complete, strict = false) {
       dir = path19.dirname(dir);
     if (!directories.has(dir)) {
       if (directories.size >= MAX_CHECKOUTS * 2) return unverified();
-      directories.set(dir, git(["rev-parse", "--show-toplevel"], dir));
+      directories.set(dir, gitForGate(["rev-parse", "--show-toplevel"], dir, deadlineAt));
     }
     const root = directories.get(dir);
     if (!root) {
@@ -36843,12 +36926,13 @@ function deliveryCheckouts(cwd, locations, complete, strict = false) {
     }
   }
   for (const [root, files] of checkouts) {
-    if (root !== fallback && !(common2 && commonDirectory(root) === common2) && !(origin && repositoryRemote(root) === origin))
+    if (root !== fallback && !(common2 && commonDirectory(root, deadlineAt) === common2) && !(origin && repositoryRemote(root, deadlineAt) === origin))
       continue;
-    if (files && allIgnored(files, root)) continue;
+    if (files && allIgnored(files, root, deadlineAt)) continue;
     roots.push(root);
     if (roots.length > MAX_CHECKOUTS) return unverified();
   }
+  remainingGateTime(deadlineAt);
   return roots.length ? roots : [fallback];
 }
 
@@ -36886,26 +36970,27 @@ async function readMarker(cwd) {
   }
   return null;
 }
-async function readCompanionPolicy(cwd) {
+async function readCompanionPolicy(cwd, deadlineAt) {
   try {
-    const ws = await companionRequest("workspace.resolve", { cwd });
+    const timeoutMs = deadlineAt === void 0 ? void 0 : Math.max(1, Math.min(2e3, deadlineAt - Date.now()));
+    const ws = await companionRequest("workspace.resolve", { cwd }, { timeoutMs });
     const v = ws?.enforce_done_deployed;
     return typeof v === "boolean" ? v : void 0;
   } catch {
     return void 0;
   }
 }
-async function resolveGate(cwd) {
+async function resolveGate(cwd, deadlineAt) {
   if (isOff(process.env.MEMLIN_DONE_GATE)) return null;
   const marker = await readMarker(cwd);
   if (marker && marker.enabled === false) return null;
-  const serverEnabled = await readCompanionPolicy(cwd);
   const env = process.env.MEMLIN_DONE_MEANS_DEPLOYED;
   const envOn = env === "1" || env === "true";
-  const enabled = serverEnabled === true || marker?.enabled === true || envOn;
+  const enabled = marker?.enabled === true || envOn || await readCompanionPolicy(cwd, deadlineAt) === true;
   if (!enabled) return null;
   return {
     enabled: true,
+    deadlineAt,
     base: marker?.base || "origin/main",
     strict: marker?.strict === true,
     deploymentEvidence: marker?.deploymentEvidence ?? []
@@ -36995,61 +37080,41 @@ ${tailLines}`;
   }
   return { lastAssistantText, userTexts, baselineCommit, locations, complete };
 }
-function git2(args, cwd) {
-  try {
-    return execFileSync3("git", args, {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5e3
-    }).trim();
-  } catch {
-    return null;
-  }
+function git(args, cwd, deadlineAt) {
+  return gitForGate(args, cwd, deadlineAt, { timeoutMs: 5e3 });
 }
-function mergedIntoBase(base, cwd) {
-  if (gitOk(["merge-base", "--is-ancestor", "HEAD", base], cwd)) return true;
+function mergedIntoBase(base, cwd, deadlineAt) {
+  if (gitOk(["merge-base", "--is-ancestor", "HEAD", base], cwd, deadlineAt)) return true;
   const slash = base.indexOf("/");
   if (slash <= 0) return false;
   const remote = base.slice(0, slash);
   const branch = base.slice(slash + 1);
-  if (!gitOk(["remote", "get-url", remote], cwd)) return false;
-  try {
-    execFileSync3("git", ["fetch", "--quiet", "--no-tags", remote, branch], {
-      cwd,
-      stdio: ["ignore", "ignore", "ignore"],
-      timeout: 1e4
-    });
-  } catch {
+  if (!gitOk(["remote", "get-url", remote], cwd, deadlineAt)) return false;
+  if (!gitOk(["fetch", "--quiet", "--no-tags", remote, branch], cwd, deadlineAt, 1e4))
     return false;
-  }
-  return gitOk(["merge-base", "--is-ancestor", "HEAD", base], cwd);
+  return gitOk(["merge-base", "--is-ancestor", "HEAD", base], cwd, deadlineAt);
 }
-function gitOk(args, cwd) {
-  try {
-    execFileSync3("git", args, {
-      cwd,
-      stdio: ["ignore", "ignore", "ignore"],
-      timeout: 5e3
-    });
-    return true;
-  } catch {
-    return false;
-  }
+function gitOk(args, cwd, deadlineAt, timeoutMs = 5e3) {
+  return gitForGate(args, cwd, deadlineAt, { quiet: true, timeoutMs }) !== null;
 }
-function changedPathsSince(baseline, cwd) {
-  if (!baseline || !gitOk(["rev-parse", "--verify", `${baseline}^{commit}`], cwd)) return null;
-  const output = git2(["diff", "--name-only", `${baseline}..HEAD`], cwd);
+function changedPathsSince(baseline, cwd, deadlineAt) {
+  if (!baseline || !gitOk(["rev-parse", "--verify", `${baseline}^{commit}`], cwd, deadlineAt))
+    return null;
+  const output = git(["diff", "--name-only", `${baseline}..HEAD`], cwd, deadlineAt);
   return output === null ? null : output.split("\n").map((p) => p.trim()).filter(Boolean);
 }
-function changedEvidencePaths(evidence, cwd) {
+function changedEvidencePaths(evidence, cwd, deadlineAt) {
   const paths = /* @__PURE__ */ new Set();
   for (const item of evidence) {
-    if (!gitOk(["rev-parse", "--verify", `${item.tag}^{commit}`], cwd)) {
+    if (!gitOk(["rev-parse", "--verify", `${item.tag}^{commit}`], cwd, deadlineAt)) {
       for (const prefix of item.paths) paths.add(prefix);
       continue;
     }
-    const output = git2(["diff", "--name-only", `${item.tag}...HEAD`, "--", ...item.paths], cwd);
+    const output = git(
+      ["diff", "--name-only", `${item.tag}...HEAD`, "--", ...item.paths],
+      cwd,
+      deadlineAt
+    );
     for (const file2 of output?.split("\n") ?? []) {
       if (file2.trim()) paths.add(file2.trim());
     }
@@ -37060,7 +37125,7 @@ function pathMatchesPrefix(file2, prefix) {
   const normalized = prefix.replace(/^\.\//, "").replace(/\/$/, "");
   return file2 === normalized || file2.startsWith(`${normalized}/`);
 }
-function pendingDeploymentEvidence(evidence, changedPaths, cwd) {
+function pendingDeploymentEvidence(evidence, changedPaths, cwd, deadlineAt) {
   const pending = [];
   for (const item of evidence) {
     const applies = changedPaths.some(
@@ -37068,11 +37133,11 @@ function pendingDeploymentEvidence(evidence, changedPaths, cwd) {
     );
     if (!applies) continue;
     const tagRef = `${item.tag}^{commit}`;
-    if (!gitOk(["rev-parse", "--verify", tagRef], cwd)) {
+    if (!gitOk(["rev-parse", "--verify", tagRef], cwd, deadlineAt)) {
       pending.push(`${item.name}: deployment tag ${item.tag} is missing`);
       continue;
     }
-    if (!gitOk(["diff", "--quiet", `${item.tag}...HEAD`, "--", ...item.paths], cwd)) {
+    if (!gitOk(["diff", "--quiet", `${item.tag}...HEAD`, "--", ...item.paths], cwd, deadlineAt)) {
       pending.push(`${item.name}: ${item.tag} does not contain the task's current code`);
     }
   }
@@ -37085,15 +37150,16 @@ function strictBlock(reasons, base) {
   };
 }
 function checkoutReasons(cfg, snapshot, cwd, strict, selectedCheckout = false) {
-  if (!gitOk(["rev-parse", "--verify", cfg.base], cwd)) {
+  const { deadlineAt } = cfg;
+  if (!gitOk(["rev-parse", "--verify", cfg.base], cwd, deadlineAt)) {
     return strict || selectedCheckout ? [`the configured base ref ${cfg.base} is unavailable`] : [];
   }
-  const branchOutput = git2(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
+  const branchOutput = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd, deadlineAt);
   const branch = branchOutput || "HEAD";
-  const status = git2(["--no-optional-locks", "status", "--porcelain"], cwd);
-  const merged = mergedIntoBase(cfg.base, cwd);
+  const status = git(["--no-optional-locks", "status", "--porcelain"], cwd, deadlineAt);
+  const merged = mergedIntoBase(cfg.base, cwd, deadlineAt);
   const onMain = branch === "main" || branch === "master";
-  const unpushed = onMain && Boolean(git2(["rev-list", `${cfg.base}..HEAD`], cwd));
+  const unpushed = onMain && Boolean(git(["rev-list", `${cfg.base}..HEAD`], cwd, deadlineAt));
   const reasons = [];
   if (!merged) reasons.push(`HEAD (${branch}) is not merged into ${cfg.base}`);
   if ((strict || selectedCheckout) && branchOutput === null)
@@ -37103,16 +37169,26 @@ function checkoutReasons(cfg, snapshot, cwd, strict, selectedCheckout = false) {
   if (status) reasons.push("the working tree has uncommitted changes");
   if (unpushed) reasons.push(`there are unpushed commits (${cfg.base}..HEAD)`);
   if (strict) {
-    const scopedPaths = changedPathsSince(snapshot.baselineCommit, cwd) ?? changedEvidencePaths(cfg.deploymentEvidence, cwd);
-    reasons.push(...pendingDeploymentEvidence(cfg.deploymentEvidence, scopedPaths, cwd));
+    const scopedPaths = changedPathsSince(snapshot.baselineCommit, cwd, deadlineAt) ?? changedEvidencePaths(cfg.deploymentEvidence, cwd, deadlineAt);
+    reasons.push(
+      ...pendingDeploymentEvidence(cfg.deploymentEvidence, scopedPaths, cwd, deadlineAt)
+    );
   }
   return reasons;
 }
-async function enforceDoneMeansDeployed(payload) {
+async function readBeforeDeadline(read2, deadlineAt) {
+  if (deadlineAt === void 0) return read2();
+  const remaining = remainingGateTime(deadlineAt);
+  const timedOut = new DoneGateTimeout();
+  const value = await withTimeout(read2(), remaining, timedOut);
+  if (value === timedOut) throw timedOut;
+  return value;
+}
+async function enforceDoneMeansDeployed(payload, deadlineAt) {
   let strictConfig = null;
   try {
     const cwd = payload.cwd || process.cwd();
-    const cfg = await resolveGate(cwd);
+    const cfg = await resolveGate(cwd, deadlineAt);
     if (!cfg) return null;
     strictConfig = cfg.strict ? cfg : null;
     const transcript = payload.transcript_path;
@@ -37122,18 +37198,23 @@ async function enforceDoneMeansDeployed(payload) {
         cfg.base
       ) : null;
     }
-    const snapshot = await readTranscript(transcript, cwd);
+    const supplied = payload.last_assistant_message?.trim();
+    const claimsCompletion = (text22) => !payload.stop_hook_active && !HONEST.test(text22) && !OVERRIDE.test(text22) && (CLAIM.test(text22) || HARD.test(text22));
+    if (!cfg.strict && (payload.stop_hook_active || supplied && !claimsCompletion(supplied)))
+      return null;
+    const snapshot = await readBeforeDeadline(() => readTranscript(transcript, cwd), deadlineAt);
     if (!snapshot) {
       return cfg.strict ? strictBlock(
         ["the transcript could not be read, so completion cannot be verified"],
         cfg.base
       ) : null;
     }
-    const text2 = payload.last_assistant_message?.trim() || snapshot.lastAssistantText;
+    const text2 = supplied || snapshot.lastAssistantText;
     let deliveryRequested = snapshot.userTexts.some((userText) => DELIVERY_REQUEST.test(userText));
-    const claim = !payload.stop_hook_active && text2 && !HONEST.test(text2) && !OVERRIDE.test(text2) && (CLAIM.test(text2) || HARD.test(text2));
+    const claim = text2 && claimsCompletion(text2);
     if (!claim && !cfg.strict) return null;
     if (!snapshot.complete) {
+      remainingGateTime(deadlineAt);
       const inspectUser = cfg.strict && !deliveryRequested ? (event) => {
         if (deliveryRequested) return;
         const row = event;
@@ -37143,29 +37224,55 @@ async function enforceDoneMeansDeployed(payload) {
         else if (row?.type === "event_msg" && row.payload?.type === "user_message")
           deliveryRequested = DELIVERY_REQUEST.test(row.payload.message ?? "");
       } : void 0;
-      Object.assign(snapshot, await transcriptDeliveryLocations(transcript, cwd, inspectUser));
+      Object.assign(
+        snapshot,
+        await readBeforeDeadline(
+          () => transcriptDeliveryLocations(transcript, cwd, inspectUser, deadlineAt),
+          deadlineAt
+        )
+      );
       if (!snapshot.complete && cfg.strict)
         return strictBlock(["the full set of edited checkouts could not be verified"], cfg.base);
     }
     if (cfg.strict && deliveryRequested) {
-      const why2 = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete, true).flatMap(
+      const why2 = deliveryCheckouts(
+        cwd,
+        snapshot.locations,
+        snapshot.complete,
+        true,
+        deadlineAt
+      ).flatMap(
         (root) => checkoutReasons(cfg, snapshot, root, true).map((reason2) => `${root}: ${reason2}`)
       );
+      remainingGateTime(deadlineAt);
       if (why2.length > 0) return strictBlock(why2, cfg.base);
       return null;
     }
     if (!claim) return null;
-    const startingRoot = git2(["rev-parse", "--show-toplevel"], cwd) || cwd;
-    const why = deliveryCheckouts(cwd, snapshot.locations, snapshot.complete, cfg.strict).flatMap(
+    const startingRoot = git(["rev-parse", "--show-toplevel"], cwd, deadlineAt) || cwd;
+    const why = deliveryCheckouts(
+      cwd,
+      snapshot.locations,
+      snapshot.complete,
+      cfg.strict,
+      deadlineAt
+    ).flatMap(
       (root) => checkoutReasons(cfg, snapshot, root, false, root !== startingRoot).map(
         (reason2) => `${root}: ${reason2}`
       )
     );
+    remainingGateTime(deadlineAt);
     if (why.length === 0) return null;
     const reason = "HOLD \u2014 the last message claims the work is done, fixed, or deployed, but git disagrees: " + why.join("; ") + `. On this project "done" means committed and merged into ${cfg.base}. Merging does not deploy. Do not start a deploy from this hold. A ship runs only when the user asked to deploy that service. Report the state as committed, merged, or not merged. Do not call it deployed or live unless a deploy script finished and its gates passed.
 Override (deliberate): include [skip-done-gate] in your message to ship-anyway this once, or disable the gate entirely with MEMLIN_DONE_GATE=off (or set "enabled": false in .memlin/enforce-done-deployed.json). The gate is opt-in and read-only \u2014 it never edits your files.`;
     return { decision: "block", reason };
   } catch (error40) {
+    if (error40 instanceof DoneGateTimeout) {
+      return {
+        decision: "block",
+        reason: "HOLD \u2014 Memlin ran out of time verifying the required completion checks. Check the edited repositories and merge status before reporting completion. Merging does not deploy. Do not start a deploy from this hold."
+      };
+    }
     if (strictConfig) {
       return strictBlock(
         [`verification failed: ${error40 instanceof Error ? error40.message : String(error40)}`],
@@ -37664,7 +37771,7 @@ async function takeUrgentStopDecision(opts) {
 
 // packages/plugin-core/dist/session-feature.js
 init_dist();
-import { execFileSync as execFileSync4 } from "node:child_process";
+import { execFileSync as execFileSync3 } from "node:child_process";
 var TTL = 14 * 864e5;
 var UUID3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validSession(value) {
@@ -37672,7 +37779,7 @@ function validSession(value) {
 }
 function readFeatureBranch(cwd) {
   try {
-    const raw = execFileSync4("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    const raw = execFileSync3("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -37765,7 +37872,7 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     false,
     (line) => {
       try {
-        const turn = parseTranscriptTurn(JSON.parse(line));
+        const turn = parseTranscriptTurn(JSON.parse(line), !!verification);
         return turn ? JSON.stringify(turn) : null;
       } catch {
         if (verification && line.trim()) throw new CaptureVerificationError();
@@ -37794,6 +37901,8 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
   const userIds = [];
   const seen = /* @__PURE__ */ new Set();
   let foundAssistant = false;
+  let confirmedFinal = false;
+  let harnessFollowup = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!line) continue;
@@ -37804,12 +37913,18 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
       continue;
     }
     if (!turn || turn.id && seen.has(turn.id)) continue;
+    if (turn.harnessOnly) {
+      if (confirmedFinal) harnessFollowup = true;
+      continue;
+    }
     if (turn.captureBlocked) {
+      if (clipped && !userTexts.length) throw new CaptureVerificationError();
       if (!foundAssistant || !userTexts.length) return null;
       break;
     }
     if (turn.id) seen.add(turn.id);
     if (turn.role === "user" && !turn.ownerEvidence) {
+      if (clipped && !userTexts.length) throw new CaptureVerificationError();
       if (!foundAssistant || !userTexts.length) return null;
       break;
     }
@@ -37819,6 +37934,7 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     if (!foundAssistant && turn.role === "assistant" && turn.phase !== "commentary") {
       assistantText = text2;
       foundAssistant = true;
+      confirmedFinal = turn.phase === "final";
       continue;
     }
     if (foundAssistant && turn.role === "user") {
@@ -37826,8 +37942,10 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
       userIds.unshift(turn.id ?? "");
       continue;
     }
-    if (foundAssistant && turn.role === "assistant" && (turn.phase === "final" || userTexts.length && turn.phase === "unknown"))
+    if (foundAssistant && turn.role === "assistant" && (turn.phase === "final" || userTexts.length && turn.phase === "unknown")) {
+      if (turn.phase === "final" && harnessFollowup && !userTexts.length) return null;
       break;
+    }
   }
   if (!userTexts.length || !assistantText) {
     if (clipped) throw new CaptureVerificationError();
@@ -37894,18 +38012,20 @@ function isMemorable(exchange) {
   if (isNegativeFeedback(u)) return true;
   return false;
 }
-async function heartbeat(cwd) {
-  await recordInstallHeartbeat(cwd, "stop");
+async function heartbeat(cwd, signal) {
+  await recordInstallHeartbeat(cwd, "stop", { signal });
 }
-function readGitRemote2(cwd) {
+var gitCommand = promisify(execFile);
+async function readGitRemote2(cwd) {
   try {
-    const url2 = execSync2("git remote get-url origin", {
+    const { stdout } = await gitCommand("git", ["remote", "get-url", "origin"], {
       windowsHide: true,
       cwd,
-      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 500,
+      killSignal: "SIGKILL",
       encoding: "utf8"
-    }).trim();
-    return normalizeGitRemote(url2);
+    });
+    return normalizeGitRemote(stdout.trim());
   } catch {
     return null;
   }
@@ -37968,7 +38088,7 @@ async function maybeProposeMemory(ctx, payload, routing) {
     return;
   }
   const cwd = payload.cwd ?? process.cwd();
-  const gitRemote = readGitRemote2(cwd);
+  const gitRemote = await readGitRemote2(cwd);
   if (!routing.active) {
     log("memory propose: skipped \u2014 not a known Memlin workspace");
     return;
@@ -38117,7 +38237,7 @@ async function maybeRecordOutcome(ctx, payload, routing) {
         "correction capture: BLOCKED \u2014 account-binding mismatch (git remote not owned by the resolved project). Re-link with `memlin add-project`, or set MEMLIN_ALLOW_ACCOUNT_MISMATCH=1 to record here anyway."
       );
     } else if (outcome === "negative") {
-      const gitRemote = readGitRemote2(cwd);
+      const gitRemote = await readGitRemote2(cwd);
       log(
         `resolver outcome is negative; capturing correction rule for audit ${lastResolve.audit_id}...`
       );
@@ -38237,7 +38357,7 @@ async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
       transcript: delta,
       project_id: routing.projectId,
       cwd,
-      git_remote: readGitRemote2(cwd),
+      git_remote: await readGitRemote2(cwd),
       feature_id: routing.featureId,
       git_branch: routing.gitBranch
     },
@@ -38253,7 +38373,7 @@ async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
       latency_ms: 0,
       truncated: false
     });
-    if (lightMode && !result.run_id) return;
+    if (!result.run_id) return;
     const decisions = parseSessionDecisions(result.decisions);
     if (result.proposals_persisted > 0) {
       const pending = typeof result.proposals_pending === "number" ? Math.max(0, Math.min(result.proposals_persisted, result.proposals_pending)) : result.proposals_persisted;
@@ -38745,7 +38865,7 @@ function gapScope(host, sessionId, cwd, config2, routing) {
     route: routing?.confirmedRoute ? [routing.accountId, routing.projectId] : void 0
   };
 }
-async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
+async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
   const transcriptSessionId = sessionIdFromTranscriptPath(payload.transcript_path);
   const sessionId = payload.session_id ?? transcriptSessionId ?? null;
   if (!sessionId) {
@@ -38786,7 +38906,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
     ];
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
-      signal: AbortSignal.timeout(4e3),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(4e3)]),
       captured: (value) => {
         source = value;
       }
@@ -38819,6 +38939,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
         userMessage: text2,
         agentMessage: exchange.agent_message,
         restart: true,
+        signal,
         assertWritable: () => ensureCaptureAllowed(identity)
       });
       await ensureCaptureAllowed(identity);
@@ -38833,6 +38954,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
       userMessage: exchange.user_message,
       agentMessage: exchange.agent_message,
       journal,
+      signal,
       verifiedInputIds: pending.map((item) => item.id),
       assertWritable: () => ensureCaptureAllowed(identity),
       inputs,
@@ -38853,39 +38975,112 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host) {
   }
 }
 async function runStopHandler(payload, opts = {}) {
-  const result = await handleStop(payload, opts).catch(
-    () => ({ status: "unconfirmed", reason: "handler_failed" })
+  const started = Date.now();
+  const limit = process.env.MEMLIN_LIGHT_WORKER === "1" ? 35e3 : 11500;
+  const deadlineAt = Math.min(opts.deadlineAt ?? Infinity, started + limit);
+  const phases = {};
+  let last = started;
+  const mark = (phase) => {
+    const now = Date.now();
+    phases[phase] = now - last;
+    last = now;
+  };
+  let result;
+  let receipt;
+  const cutoff = { status: "unconfirmed", reason: "deadline_exceeded" };
+  const gate = await enforceDoneMeansDeployed(
+    payload,
+    deadlineAt - Math.min(3e3, Math.max(0, (deadlineAt - started) / 3))
   );
-  if (result.reason !== "private") log(`session checkpoint: ${JSON.stringify(result)}`);
+  mark("git");
+  if (gate) process.stdout.write(JSON.stringify(gate));
+  if (gate && !payload.transcript_path) {
+    result = { status: "skipped", reason: "done_gate" };
+  } else if (Date.now() >= deadlineAt) {
+    result = cutoff;
+  } else {
+    const network = new AbortController();
+    const reserve = Math.min(650, Math.max(0, (deadlineAt - Date.now()) / 5));
+    const cancel = setTimeout(
+      () => network.abort(),
+      Math.max(1, deadlineAt - Date.now() - reserve)
+    );
+    try {
+      result = await withHookDeadline(
+        (signal) => handleStop(payload, opts, {
+          deadlineAt,
+          checkpointOnly: gate ? "done_gate" : void 0,
+          signal: AbortSignal.any([signal, network.signal]),
+          network,
+          mark,
+          captureReceipt: (value) => {
+            receipt = value;
+          }
+        }),
+        deadlineAt - Date.now()
+      );
+    } catch {
+      result = receipt ?? (network.signal.aborted || Date.now() >= deadlineAt ? cutoff : { status: "unconfirmed", reason: "handler_failed" });
+    } finally {
+      clearTimeout(cancel);
+      network.abort();
+    }
+  }
+  if (result.reason !== "private") {
+    log(`session checkpoint: ${JSON.stringify(result)}`);
+    log(`stop duration ms: ${JSON.stringify({ ...phases, total: Date.now() - started })}`);
+  }
   if (result.status === "unconfirmed") {
     process.stderr.write(
       result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
 `
     );
   }
-  return result;
+  return gate ? { ...result, decisionEmitted: true } : result;
 }
-async function handleStop(payload, opts) {
+async function handleStop(payload, opts, {
+  deadlineAt,
+  checkpointOnly,
+  signal,
+  network,
+  mark,
+  captureReceipt
+}) {
   const cwd = payload.cwd ?? process.cwd();
-  const gate = await enforceDoneMeansDeployed(payload);
-  if (gate) {
-    process.stdout.write(JSON.stringify(gate));
-    return { status: "skipped", reason: "done_gate" };
-  }
   const stopSessionId = payload.session_id ?? sessionIdFromTranscriptPath(payload.transcript_path) ?? null;
   if (stopSessionId && !process.env.MEMLIN_SESSION_ID)
     process.env.MEMLIN_SESSION_ID = stopSessionId;
-  if (opts.urgentDecisionHost && await runRemoteSessionHook(payload, opts.urgentDecisionHost, "stop", true))
-    return { status: "skipped", reason: "remote_control" };
+  const remoteHost = opts.urgentDecisionHost;
+  if (!checkpointOnly && remoteHost) {
+    const remoteMs = Math.max(1, Math.min(2400, Math.floor((deadlineAt - Date.now()) / 3)));
+    const delivered = await runRemoteSessionHook(
+      payload,
+      remoteHost,
+      "stop",
+      true,
+      AbortSignal.any([signal, AbortSignal.timeout(remoteMs)])
+    );
+    mark("remote");
+    if (delivered) {
+      if (!payload.transcript_path) return { status: "skipped", reason: "remote_control" };
+      checkpointOnly = "remote_control";
+    }
+  }
   const availability = {
     reason: "authentication_unavailable"
   };
-  const ctx = await getApi({
-    cwd,
-    onUnavailable: (reason) => {
-      availability.reason = reason;
-    }
-  });
+  const ctx = await withHookDeadline(
+    () => getApi({
+      cwd,
+      signal,
+      onUnavailable: (reason) => {
+        availability.reason = reason;
+      }
+    }),
+    deadlineAt - Date.now(),
+    signal
+  ).catch(() => null);
+  mark("auth");
   const host = opts.urgentDecisionHost ?? process.env.MEMLIN_HOST ?? "claude-code";
   const failedGate = async (reason, routing2) => {
     if (stopSessionId) {
@@ -38915,6 +39110,7 @@ async function handleStop(payload, opts) {
     });
   }
   const routing = await resolveStopWorkspaceRouting(ctx, cwd, stopSessionId);
+  mark("routing");
   if (routing.lookupFailed && !readOnly) return failedGate("routing_unavailable");
   if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
   if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
@@ -38922,6 +39118,7 @@ async function handleStop(payload, opts) {
     maxRetries: 1,
     signal: AbortSignal.timeout(3500)
   }).catch(() => void 0);
+  mark("eligibility");
   if (light === void 0)
     return readOnly ? { status: "skipped", reason: "read_only" } : failedGate("eligibility_unavailable", routing);
   const routedCapture = await captureLevel(stopSessionId, Date.now(), routing.accountId);
@@ -38935,6 +39132,7 @@ async function handleStop(payload, opts) {
     await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
     });
   }
+  if (checkpointOnly && light?.active) return { status: "skipped", reason: checkpointOnly };
   if (light?.active && !readOnly && hasCaptureGap(host, stopSessionId))
     return { status: "unconfirmed", reason: "checkpoint_gap" };
   if (light?.active && process.env.MEMLIN_LIGHT_WORKER !== "1") {
@@ -38948,28 +39146,46 @@ async function handleStop(payload, opts) {
     await maybeScribeSession(ctx, payload, routing, true);
     return { status: "delegated", reason: "light_capture" };
   }
-  if (!readOnly && hasCaptureGap(host, stopSessionId))
-    return maybeUpsertWorkingMemory(ctx, payload, routing, host);
-  const results = await Promise.allSettled([
-    heartbeat(cwd),
-    readOnly ? void 0 : maybeProposeMemory(ctx, payload, routing),
-    readOnly ? void 0 : maybeScribeSession(ctx, payload, routing),
-    maybeRecordOutcome(ctx, payload, routing),
-    maybeRecordTurnTiming(ctx, payload, routing),
-    readOnly ? void 0 : maybeUpsertWorkingMemory(ctx, payload, routing, host)
-  ]);
-  if (opts.urgentDecisionHost) {
+  const recovering = hasCaptureGap(host, stopSessionId);
+  const checkpoint = readOnly ? { status: "skipped", reason: "read_only" } : await maybeUpsertWorkingMemory(ctx, payload, routing, host, signal);
+  captureReceipt(checkpoint);
+  mark("checkpoint");
+  if (checkpointOnly || recovering || signal.aborted || hasCaptureGap(host, stopSessionId))
+    return checkpoint;
+  const remaining = deadlineAt - Date.now();
+  const optionalMs = Math.min(4e3, remaining - (opts.urgentDecisionHost ? 3850 : 800));
+  if (optionalMs > 0) {
+    try {
+      await withHookDeadline(
+        async () => {
+          await Promise.allSettled([
+            heartbeat(cwd, signal),
+            readOnly ? void 0 : maybeProposeMemory(ctx, payload, routing),
+            readOnly ? void 0 : maybeScribeSession(ctx, payload, routing),
+            maybeRecordOutcome(ctx, payload, routing),
+            maybeRecordTurnTiming(ctx, payload, routing)
+          ]);
+        },
+        optionalMs,
+        signal
+      );
+    } catch {
+      network.abort();
+      mark("backgroundTimeout");
+    }
+    mark("background");
+  }
+  if (opts.urgentDecisionHost && deadlineAt - Date.now() > 3650) {
     const urgent = await takeUrgentStopDecision({
-      sessionId: payload.session_id ?? sessionIdFromTranscriptPath(payload.transcript_path) ?? null,
+      sessionId: stopSessionId,
       host: opts.urgentDecisionHost,
       stopHookActive: payload.stop_hook_active === true,
       cwd
     }).catch(() => null);
-    if (urgent) process.stdout.write(JSON.stringify(urgent));
+    if (urgent && Date.now() < deadlineAt) process.stdout.write(JSON.stringify(urgent));
+    mark("decision");
   }
-  if (readOnly) return { status: "skipped", reason: "read_only" };
-  const checkpoint = results[5];
-  return checkpoint.status === "fulfilled" && checkpoint.value ? checkpoint.value : { status: "unconfirmed", reason: "checkpoint_failed" };
+  return checkpoint;
 }
 
 // apps/windsurf-plugin/src/hook-io.ts
@@ -39017,20 +39233,19 @@ function initWindsurfSession(input) {
 }
 
 // apps/windsurf-plugin/src/hooks/stop.ts
-async function main() {
+async function main(deadlineAt) {
   const input = await readHookInput();
   const { sessionId, transcriptPath } = initWindsurfSession(input);
-  await runStopHandler({
-    transcript_path: transcriptPath,
-    cwd: input?.cwd ?? input?.workspace_roots?.[0],
-    session_id: sessionId ?? void 0
-  });
-  process.stdout.write("{}");
+  return runStopHandler(
+    {
+      transcript_path: transcriptPath,
+      cwd: input?.cwd ?? input?.workspace_roots?.[0],
+      session_id: sessionId ?? void 0
+    },
+    { deadlineAt }
+  );
 }
-main().catch(() => {
-  process.stdout.write("{}");
-  exitHook(0);
-});
+void runStopHook(main, "{}");
 /*! Bundled license information:
 
 is-extendable/index.js:

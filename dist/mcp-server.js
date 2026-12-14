@@ -98380,7 +98380,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.56";
+  cachedAgentVersion = "0.1.57";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -101989,7 +101989,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.56";
+  const version5 = "0.1.57";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102300,8 +102300,14 @@ function git3(cwd, args) {
 }
 async function write(file3, text3, mode) {
   const temporary = `${file3}.memlin-${process.pid}-${Date.now()}.tmp`;
-  await fs15.writeFile(temporary, text3, { encoding: "utf8", ...mode === void 0 ? {} : { mode } });
+  const handle = await fs15.open(temporary, "wx", mode === void 0 ? 438 : 384);
   try {
+    try {
+      await handle.writeFile(text3, "utf8");
+      if (mode !== void 0 && process.platform !== "win32") await handle.chmod(mode);
+    } finally {
+      await handle.close();
+    }
     await atomicRename(temporary, file3);
   } catch (error40) {
     await fs15.rm(temporary, { force: true });
@@ -102726,7 +102732,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.56"?.trim();
+  const env = "0.1.57"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -103027,7 +103033,7 @@ async function joinHookResolve(args, routing) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.56",
+          plugin_version: "0.1.57",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }

@@ -28011,9 +28011,12 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       });
     }
   }
+  rememberFloor(state, sessionId, floor);
+}
+function rememberFloor(state, sessionId, floor) {
   const prev = state.floors?.[sessionId];
   if (prev?.chars === null || prev && floor.chars !== null && prev.chars > floor.chars) {
-    floor = { chars: null, at: now };
+    floor = { chars: null, at: floor.at };
   }
   state.floors = { ...state.floors, [sessionId]: floor };
 }
@@ -28050,7 +28053,15 @@ function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
 }
 var digest = (text2) => createHash3("sha256").update(text2).digest("hex");
+function pendingPrivateFloors(sessionId) {
+  return path11.join(path11.dirname(stateFile()), "pending-private-floors", digest(sessionId));
+}
 async function captureFloor(sessionId) {
+  try {
+    if ((await fs7.readdir(pendingPrivateFloors(sessionId))).length) return { chars: null, at: 0 };
+  } catch (error40) {
+    if (error40.code !== "ENOENT") throw error40;
+  }
   const [state, cutoffs] = await Promise.all([readPrivateState(), excludedFloors(sessionId)]);
   let floor = state.floors?.[sessionId];
   for (const value of cutoffs) {
@@ -28099,7 +28110,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.56";
+  cachedAgentVersion = "0.1.57";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30190,7 +30201,8 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/plugin-core/dist/stop-handler.js
 init_dist();
-import { execSync as execSync2 } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash as createHash7 } from "node:crypto";
 import { promises as fs18, constants as fsConstants3 } from "node:fs";
 
@@ -30506,7 +30518,6 @@ init_workspace_binding();
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
-import { execFileSync as execFileSync4 } from "node:child_process";
 import { promises as fs17 } from "node:fs";
 import path24 from "node:path";
 
@@ -36331,6 +36342,7 @@ async function takeSessionDecisions(opts) {
 init_dist();
 var MAX_LAST_EXCHANGE_BYTES = 512 * 1024;
 var MAX_SCRIBE_TRANSCRIPT_BYTES = 8 * 1024 * 1024;
+var gitCommand = promisify(execFile);
 var TURN_TIMING_OUTLIER_MS = 30 * 60 * 1e3;
 var SCRIBE_MIN_INTERVAL_MS = 5 * 60 * 1e3;
 async function checkpointDeliveryState(identity) {
