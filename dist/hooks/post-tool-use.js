@@ -27170,7 +27170,7 @@ import os6 from "node:os";
 import path7 from "node:path";
 
 // packages/plugin-core/dist/capture-gap.js
-var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. Search Memlin for current evidence. If the task is unclear, ask the owner to restate it.";
+var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate it. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
 
 // packages/plugin-core/dist/private-mode.js
@@ -27316,7 +27316,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.58";
+  cachedAgentVersion = "0.1.59";
   return cachedAgentVersion;
 }
 function agentCapabilities() {

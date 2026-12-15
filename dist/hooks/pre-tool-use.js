@@ -27498,7 +27498,7 @@ import os6 from "node:os";
 import path7 from "node:path";
 
 // packages/plugin-core/dist/capture-gap.js
-var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. Search Memlin for current evidence. If the task is unclear, ask the owner to restate it.";
+var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate it. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
 
 // packages/plugin-core/dist/private-mode.js
@@ -27644,7 +27644,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.58";
+  cachedAgentVersion = "0.1.59";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29265,6 +29265,17 @@ import path12 from "node:path";
 
 // packages/plugin-core/dist/project-resolver.js
 init_companion_client();
+function checkpointRouteConfirmed(resolved, accountPinned) {
+  if (resolved.lookup_failed || resolved.server_failure || resolved.reason === "config")
+    return false;
+  return resolved.project_id ? !!resolved.account_id : accountPinned && !resolved.hasGitRemote;
+}
+function accountBindingHazard(r, opts = {}) {
+  if (!r.hasGitRemote || !r.project_id) return "none";
+  if (r.reason === "local-path") return opts.allowMismatch ? "warn" : "block";
+  if (r.reason === "config") return "warn";
+  return "none";
+}
 async function resolveProject(api, cwd, configProjectId) {
   const absCwd = path13.resolve(cwd);
   const remotes = detectGitRemotes(cwd);
@@ -29383,6 +29394,11 @@ function detectGitRemotes(cwd) {
 function isWorkspaceActive(input) {
   return Boolean(input.resolvedProjectId) || input.workspaceBound;
 }
+
+// packages/plugin-core/dist/edit-intent.js
+import crypto5 from "node:crypto";
+import { readFileSync as readFileSync6 } from "node:fs";
+import path16 from "node:path";
 
 // packages/plugin-core/dist/edit-activity.js
 import { execSync } from "node:child_process";
@@ -29731,21 +29747,7 @@ function readGitBranch(cwd) {
   }
 }
 
-// packages/plugin-core/dist/edit-broker.js
-import {
-  mkdtempSync,
-  readFileSync as readFileSync7,
-  rmSync as rmSync2,
-  writeFileSync as writeFileSync3
-} from "node:fs";
-import os14 from "node:os";
-import path17 from "node:path";
-import { execFileSync as execFileSync2, spawnSync } from "node:child_process";
-
 // packages/plugin-core/dist/edit-intent.js
-import crypto5 from "node:crypto";
-import { readFileSync as readFileSync6 } from "node:fs";
-import path16 from "node:path";
 var WHOLE_FILE_END = 2147483647;
 var PATCH_TOOLS = /* @__PURE__ */ new Set(["edit", "multiedit", "replace_file_content", "multi_replace_file_content"]);
 var WRITE_TOOLS = /* @__PURE__ */ new Set(["write", "write_to_file"]);
@@ -30026,6 +30028,15 @@ function rangesOverlap(left, right) {
 }
 
 // packages/plugin-core/dist/edit-broker.js
+import {
+  mkdtempSync,
+  readFileSync as readFileSync7,
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync3
+} from "node:fs";
+import os14 from "node:os";
+import path17 from "node:path";
+import { execFileSync as execFileSync2, spawnSync } from "node:child_process";
 function wireIntent(intent) {
   return {
     path: intent.path,
@@ -30844,6 +30855,74 @@ function detectEnv(cwd) {
   envCache.set(cwd, { at: Date.now(), env });
   return env;
 }
+var ruleEntity = "(?:account|portfolio|user|member|subscriber|customer|tenant|client|team|workspace|organization)";
+var ruleKind = "(?:rules?|flags?|switch(?:es)?|overrides?|pricing|policy|limits?)";
+var ruleSelector = new RegExp(
+  String.raw`\b(?!(?:get|list|read|fetch|lookup|load|find))(?:` + [
+    `(?:enabled|disabled|allowed|blocked|eligible|excluded|included|restricted)${ruleEntity}ids`,
+    `[a-z]*only(?:for)?${ruleEntity}(?:s|ids)`,
+    `${ruleEntity}(?:id)?(?:allowlist|whitelist|overrides)`,
+    `[a-z]*${ruleKind}by${ruleEntity}(?:id)?`,
+    `per${ruleEntity}${ruleKind}`
+  ].join("|") + String.raw`)\b`
+);
+var instanceBranch = new RegExp(
+  String.raw`\b(?:if|when|case|return)\b[^;]{0,96}\b${ruleEntity}\.?id\s*(?:={1,3}(?!=)\s*[0-9"']|in\s*(?:\[|\())` + String.raw`|\bswitch\s*\(\s*${ruleEntity}\.?id\s*\)` + String.raw`|\[\s*["'0-9][^\]\n]{0,128}\]\.includes\(\s*${ruleEntity}\.?id\s*\)`
+);
+var scopeCheck = "Check rule scope. This edit may limit a rule to specific IDs. Verify the governing project rule and documented exceptions. Test an eligible member outside the examples. This check grants no approval.";
+function projectRuleEditAdvisory(payload) {
+  const input = payload.tool_input;
+  const cwd = payload.cwd;
+  if (!cwd || !input || !/^(?:edit|multiedit|notebookedit|write|write_to_file|(?:multi_)?replace_file_content|apply_?patch)$/i.test(
+    payload.tool_name
+  ))
+    return;
+  let remaining = 128 * 1024;
+  const inScope2 = (file2) => {
+    if (!file2 || file2.length > 4096) return false;
+    const rel = path21.relative(cwd, path21.resolve(cwd, file2));
+    return !!rel && !path21.isAbsolute(rel) && !rel.startsWith("..") && !/(?:^|[\\/])(?:\.git|node_modules|__tests__|tests?|fixtures?|docs?)[\\/]|\.(?:mdx?|txt|rst)$|\.(?:test|spec)\./i.test(
+      rel
+    );
+  };
+  const mentionsRule = (line) => {
+    if (!line || /^(?:\/\/|\/\*|\*|#|--)/.test(line)) return false;
+    const code = line.split(/\/\/|#|--|\/\*/, 1)[0].replace(/[_-]/g, "").toLowerCase();
+    return ruleSelector.test(code) || instanceBranch.test(code);
+  };
+  if (/^apply_?patch$/i.test(payload.tool_name)) {
+    const patch = input.command ?? input.patch ?? input.input ?? input.content;
+    if (typeof patch !== "string" || patch.length > remaining) return;
+    let active = false;
+    for (const line of patch.split(/\r?\n/)) {
+      if (line.startsWith("*** ") || line.startsWith("diff --git ")) {
+        const file2 = /^\*\*\* (?:Update|Add) File: (.+)$/.exec(line)?.[1] ?? /^diff --git a\/.+? b\/(.+)$/.exec(line)?.[1];
+        active = !!file2 && inScope2(file2.trim());
+      } else if (active && line.startsWith("+") && !line.startsWith("+++ ") && mentionsRule(line.slice(1).trim())) {
+        return scopeCheck;
+      }
+    }
+    return;
+  }
+  for (const entries of [input.edits, input.ReplacementChunks]) {
+    if (Array.isArray(entries) && entries.length > 256) return;
+  }
+  for (const edit of parseEditMutations(payload.tool_name, input)) {
+    if (!inScope2(edit.path)) continue;
+    const body = edit.kind === "notebook" && input.edit_mode !== "delete" && input.cell_type !== "markdown" && typeof input.new_source === "string" ? input.new_source : edit.content;
+    const changes = body === void 0 ? edit.replacements : [{ oldText: "", newText: body }];
+    for (const { oldText, newText } of changes) {
+      remaining -= oldText.length + newText.length;
+      if (remaining < 0) return;
+      if (!newText || oldText === newText) continue;
+      const oldLines = new Set(oldText.split(/\r?\n/).map((line) => line.trim()));
+      for (const line of newText.split(/\r?\n/)) {
+        const added = line.trim();
+        if (!oldLines.has(added) && mentionsRule(added)) return scopeCheck;
+      }
+    }
+  }
+}
 var CACHE_TTL_MS = 5e3;
 var decisionCache = /* @__PURE__ */ new Map();
 function cacheKey(accountId, projectId) {
@@ -31180,6 +31259,7 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
   if (!ctx) return { decision: "allow", reason: null, matched_decisions: [] };
   let projectId = null;
   let projectAccountId = null;
+  let confirmedProject = false;
   if (payload.routing_authoritative) {
     projectId = payload.routed_project_id ?? null;
     projectAccountId = payload.routed_account_id ?? ctx.config.account_id;
@@ -31192,6 +31272,7 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
       );
       projectId = resolved.project_id;
       projectAccountId = resolved.account_id;
+      confirmedProject = checkpointRouteConfirmed(resolved, false) && accountBindingHazard(resolved) === "none";
     } catch {
     }
   }
@@ -31206,9 +31287,18 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
   if (deployVerdict) return deployVerdict;
   const editVerdict = await evaluateEditCollision(ctx, payload, projectId, projectAccountId);
   if (editVerdict) return editVerdict;
+  const allowed = () => {
+    const context = confirmedProject && !ctx.privateSession ? projectRuleEditAdvisory(payload) : void 0;
+    return {
+      decision: "allow",
+      reason: null,
+      matched_decisions: [],
+      ...context ? { additional_context: context } : {}
+    };
+  };
   const decisions = await loadEnforcementDecisions(ctx, projectId, effectiveAccountId);
   if (decisions.length === 0) {
-    return { decision: "allow", reason: null, matched_decisions: [] };
+    return allowed();
   }
   const hits = evaluateGuardrails(
     {
@@ -31255,7 +31345,7 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
     })
   );
   if (!enforcementOn || verdict === null || verdict === "advisory") {
-    return { decision: "allow", reason: null, matched_decisions: [] };
+    return allowed();
   }
   const firstHit = hits[0];
   const matchedIds = [...new Set(hits.map((h) => h.decision_id))];
@@ -31351,6 +31441,8 @@ async function main() {
     );
     return emitAllow();
   }
+  if (verdict.decision === "allow" && verdict.additional_context)
+    return emitAdvisory(verdict.additional_context);
   const idsSuffix = verdict.matched_decisions.length > 0 ? ` (matched ${verdict.matched_decisions.length} Memlin decision${verdict.matched_decisions.length === 1 ? "" : "s"})` : "";
   const reason = `${verdict.reason}${idsSuffix}`;
   if (verdict.decision === "block") return emitBlock(reason);
