@@ -28665,7 +28665,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.57";
+  cachedAgentVersion = "0.1.58";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29982,6 +29982,8 @@ var MemlinApiClient = class {
       qs.set("project_id", opts.project_id === null ? "null" : opts.project_id);
     }
     if (opts.updated_after) qs.set("updated_after", opts.updated_after);
+    if (opts.limit !== void 0) qs.set("limit", String(opts.limit));
+    if (opts.offset !== void 0) qs.set("offset", String(opts.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await this.request(
       "GET",
@@ -37495,13 +37497,12 @@ import path22 from "node:path";
 import os17 from "node:os";
 import crypto6 from "node:crypto";
 var STATE_FILE = path22.join(os17.homedir(), ".config", "memlin", "state.json");
-var EMPTY = { documents: {} };
 async function readState() {
   try {
     const raw = await fs16.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
   } catch {
-    return { ...EMPTY };
+    return { documents: {} };
   }
 }
 async function writeState(state) {
@@ -38257,16 +38258,17 @@ async function maybeRecordOutcome(ctx, payload, routing) {
           { accountId: routing.accountId }
         );
         const res = await withTimeout(propose, TIMEOUT_MS, { ok: false, proposed: 0 });
-        if (res.correction_rule) {
-          const next = await readState();
-          next.correction_notice = {
-            rule_title: res.correction_rule.title,
-            document_id: res.correction_rule.document_id,
-            session_id: sessionId ?? "session",
-            at: Date.now()
-          };
-          await writeState(next);
-          log(`captured correction rule "${res.correction_rule.title}" \u2014 notice queued`);
+        const rule = res.correction_rule;
+        if (rule) {
+          await updateState((current2) => {
+            current2.correction_notice = {
+              rule_title: rule.title,
+              document_id: rule.document_id,
+              session_id: sessionId ?? "session",
+              at: Date.now()
+            };
+          });
+          log(`captured correction rule "${rule.title}" \u2014 notice queued`);
         }
       } catch (err) {
         log(
@@ -38318,8 +38320,7 @@ async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
     lightMode
   );
   if (!raw || raw.length < SCRIBE_MIN_TRANSCRIPT_CHARS) return;
-  const state = await readState();
-  const prev = state.session_scribe;
+  const prev = (await readState()).session_scribe;
   const flattenedFormat = lightMode ? "text-v2" : "rich-v2";
   const now = Date.now();
   const insistenceFlush = lastTurnHasInsistence(raw);
@@ -38380,25 +38381,29 @@ async function maybeScribeSession(ctx, payload, routing, lightMode = false) {
       log(
         `session scribe: ${result.proposals_persisted} proposal(s) captured, ${pending} pending review`
       );
-      state.scribe_notice = accumulateScribeNotice(state.scribe_notice, {
-        captured: result.proposals_persisted,
-        pending: decisions.length > 0 ? pendingAfterDecisions(
-          result.proposals_persisted,
-          result.proposals_pending,
-          decisions.length
-        ) : result.proposals_pending,
-        sessionId,
-        at: now
-      });
     }
-    state.session_scribe = {
-      at: now,
-      transcript_chars: raw.length,
-      session_id: sessionId,
-      flattened_format: flattenedFormat,
-      flattened_chars: lightMode ? (transcript.length < prevFlattened ? 0 : prevFlattened) + delta.length : transcript.length
-    };
-    await writeState(state);
+    await updateState((current2) => {
+      if (result.proposals_persisted > 0) {
+        current2.scribe_notice = accumulateScribeNotice(current2.scribe_notice, {
+          captured: result.proposals_persisted,
+          pending: decisions.length > 0 ? pendingAfterDecisions(
+            result.proposals_persisted,
+            result.proposals_pending,
+            decisions.length
+          ) : result.proposals_pending,
+          sessionId,
+          at: now
+        });
+      }
+      if (current2.session_scribe && current2.session_scribe.at > now) return;
+      current2.session_scribe = {
+        at: now,
+        transcript_chars: raw.length,
+        session_id: sessionId,
+        flattened_format: flattenedFormat,
+        flattened_chars: lightMode ? (transcript.length < prevFlattened ? 0 : prevFlattened) + delta.length : transcript.length
+      };
+    });
     if (decisions.length > 0) {
       const queued = await storeScribeDecisions({
         sessionId,

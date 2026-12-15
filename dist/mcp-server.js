@@ -97986,6 +97986,17 @@ function normalizeGitRemote2(raw) {
   }
   return s2 || null;
 }
+function formatDurationCompact(absoluteMs) {
+  const abs = Math.abs(absoluteMs);
+  if (abs < 6e4) return `${Math.max(1, Math.round(abs / 1e3))} s`;
+  if (abs < 36e5) return `${Math.round(abs / 6e4)} min`;
+  if (abs < 864e5) return `${Math.round(abs / 36e5)} h`;
+  return `${Math.round(abs / 864e5)} d`;
+}
+function formatRelativeSigned(signedMs) {
+  if (signedMs >= 0) return `${formatDurationCompact(signedMs)} ago`;
+  return `in ${formatDurationCompact(signedMs)}`;
+}
 async function withTimeout(promise2, ms, fallback) {
   let timer;
   try {
@@ -98380,7 +98391,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.57";
+  cachedAgentVersion = "0.1.58";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -99697,6 +99708,8 @@ var MemlinApiClient = class {
       qs.set("project_id", opts.project_id === null ? "null" : opts.project_id);
     }
     if (opts.updated_after) qs.set("updated_after", opts.updated_after);
+    if (opts.limit !== void 0) qs.set("limit", String(opts.limit));
+    if (opts.offset !== void 0) qs.set("offset", String(opts.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await this.request(
       "GET",
@@ -101989,7 +102002,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.1.57";
+  const version5 = "0.1.58";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102046,13 +102059,12 @@ import os17 from "node:os";
 import crypto7 from "node:crypto";
 var STATE_FILE = path22.join(os17.homedir(), ".config", "memlin", "state.json");
 var MAX_LAST_RESOLVE_SESSIONS = 32;
-var EMPTY = { documents: {} };
 async function readState2() {
   try {
     const raw = await fs13.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
   } catch {
-    return { ...EMPTY };
+    return { documents: {} };
   }
 }
 async function writeState2(state) {
@@ -102155,6 +102167,11 @@ function bundleHasContinuityContent(bundle) {
 import { promises as fs14 } from "node:fs";
 import { existsSync as existsSync4 } from "node:fs";
 import path23 from "node:path";
+function isPlanPath(key2) {
+  return /^plans(?:\/|$)/i.test(
+    path23.posix.normalize(key2.replaceAll("\\", "/")).replace(/^\/+/, "")
+  );
+}
 async function scanLocal(opts = {}) {
   const out = [];
   const root = opts.rootOverride ?? resolveHost().homeDir();
@@ -102162,6 +102179,7 @@ async function scanLocal(opts = {}) {
   if (existsSync4(memDir)) {
     for (const file3 of await fs14.readdir(memDir)) {
       if (!file3.endsWith(".md") || file3 === "MEMORY.md") continue;
+      if (opts.trackedDocs?.[`memory/${file3}`]?.kind === "plan") continue;
       const abs = path23.join(memDir, file3);
       const content = await fs14.readFile(abs, "utf8");
       out.push({
@@ -102178,6 +102196,7 @@ async function scanLocal(opts = {}) {
     const entries = await fs14.readdir(skillsDir, { withFileTypes: true });
     for (const e2 of entries) {
       if (!e2.isDirectory()) continue;
+      if (opts.trackedDocs?.[`skills/${e2.name}/SKILL.md`]?.kind === "plan") continue;
       const skillMd = path23.join(skillsDir, e2.name, "SKILL.md");
       if (!existsSync4(skillMd)) continue;
       const content = await fs14.readFile(skillMd, "utf8");
@@ -102194,6 +102213,7 @@ async function scanLocal(opts = {}) {
   if (existsSync4(goalsDir)) {
     for (const file3 of await fs14.readdir(goalsDir)) {
       if (!file3.endsWith(".md")) continue;
+      if (opts.trackedDocs?.[`goals/${file3}`]?.kind === "plan") continue;
       const abs = path23.join(goalsDir, file3);
       const content = await fs14.readFile(abs, "utf8");
       out.push({
@@ -102209,6 +102229,7 @@ async function scanLocal(opts = {}) {
   if (existsSync4(schemasDir)) {
     for (const file3 of await fs14.readdir(schemasDir)) {
       if (!file3.endsWith(".json")) continue;
+      if (opts.trackedDocs?.[`schemas/${file3}`]?.kind === "plan") continue;
       const abs = path23.join(schemasDir, file3);
       const content = await fs14.readFile(abs, "utf8");
       out.push({
@@ -102241,7 +102262,7 @@ async function scanLocal(opts = {}) {
     const seen = new Set(out.map((d2) => d2.path));
     for (const [relPath, meta] of Object.entries(opts.trackedDocs)) {
       if (seen.has(relPath)) continue;
-      if (relPath.startsWith("plans/")) continue;
+      if (meta.kind === "plan" || isPlanPath(relPath)) continue;
       const abs = path23.join(root, relPath);
       if (!existsSync4(abs)) continue;
       const content = await fs14.readFile(abs, "utf8");
@@ -102259,6 +102280,70 @@ async function scanLocal(opts = {}) {
 function filterAbsentOnDisk(paths, rootOverride) {
   const root = rootOverride ?? resolveHost().homeDir();
   return paths.filter((p2) => !existsSync4(path23.join(root, p2)));
+}
+async function readLocalSyncStatus(unboundPlans) {
+  const state = await readState2();
+  const documents = /* @__PURE__ */ Object.create(null);
+  const plans = [];
+  for (const [key2, entry2] of Object.entries(state.documents)) {
+    if (entry2.kind === "plan" || isPlanPath(key2)) plans.push(entry2);
+    else documents[key2] = entry2;
+  }
+  const files = await scanLocal({ includePlans: true, trackedDocs: state.documents });
+  const local = files.filter((file3) => file3.kind !== "plan");
+  const { added, modified, deleted: missing } = diffStates({ documents }, local);
+  const deleted = filterAbsentOnDisk(missing);
+  const trackedClean = modified.length + deleted.length === 0;
+  const now = Date.now();
+  function latest(entries) {
+    let last = null;
+    for (const entry2 of entries) {
+      const time3 = Date.parse(entry2.last_synced_at);
+      if (Number.isFinite(time3) && (last === null || time3 > last)) last = time3;
+    }
+    if (last === null) return { iso: null, age: null, label: "no record" };
+    const date5 = new Date(last);
+    const age = now - last;
+    return {
+      iso: date5.toISOString(),
+      age,
+      label: `${formatRelativeSigned(age)} (${date5.toLocaleString()})`
+    };
+  }
+  const tracked = Object.values(documents);
+  const docSync = latest(tracked);
+  const planSync = latest(plans);
+  const localPlans = files.length - local.length;
+  return {
+    sync: {
+      tracked_documents: tracked.length,
+      local_documents: local.length,
+      last_sync: docSync.iso,
+      last_sync_age_ms: docSync.age,
+      tracked_plans: plans.length,
+      local_plans: localPlans,
+      last_plan_sync: planSync.iso,
+      last_plan_sync_age_ms: planSync.age
+    },
+    // Keep the legacy added paths and overall clean flag for existing clients.
+    // The scan compares the host directory to a local index, not an upload queue.
+    localChanges: {
+      added,
+      modified,
+      deleted,
+      clean: trackedClean && !added.length,
+      tracked_clean: trackedClean,
+      untracked_count: added.length
+    },
+    lines: [
+      `  documents:          ${local.length} local, ${tracked.length} tracked`,
+      `  last document sync: ${docSync.label}`,
+      `  tracked changes:    ${modified.length} modified, ${deleted.length} deleted`,
+      `  untracked files:    ${added.length}${added.length ? " (no sync record, upload status unknown)" : ""}`,
+      `  plans:              ${localPlans} local, ${plans.length} tracked` + (unboundPlans === void 0 ? "" : `, ${unboundPlans} unbound`),
+      `  last plan sync:     ${planSync.label}`
+    ]
+  };
 }
 
 // apps/mcp-server/src/index.ts
@@ -102732,7 +102817,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.1.57"?.trim();
+  const env = "0.1.58"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -103033,7 +103118,7 @@ async function joinHookResolve(args, routing) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.1.57",
+          plugin_version: "0.1.58",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -103413,44 +103498,10 @@ async function buildStatus(requestCfg, configError = null) {
   let localChanges = null;
   lines.push("", "Local state");
   try {
-    const state = await readState2();
-    const allLocal = await scanLocal({ includePlans: true, trackedDocs: state.documents });
-    const local = allLocal.filter((d2) => d2.kind !== "plan");
-    const trackedDocs = {
-      ...state,
-      documents: Object.fromEntries(
-        Object.entries(state.documents).filter(([p2]) => !p2.startsWith("plans/"))
-      )
-    };
-    const {
-      added,
-      modified,
-      deleted: flaggedDeleted
-    } = diffStates(
-      trackedDocs,
-      local.map((l2) => ({ path: l2.path, hash: l2.hash }))
-    );
-    const deleted = filterAbsentOnDisk(flaggedDeleted);
-    const trackedCount = Object.keys(trackedDocs.documents).length;
-    let lastSyncMs = 0;
-    for (const doc of Object.values(state.documents)) {
-      const t2 = Date.parse(doc.last_synced_at);
-      if (!Number.isNaN(t2) && t2 > lastSyncMs) lastSyncMs = t2;
-    }
-    sync = {
-      tracked_documents: trackedCount,
-      last_sync: lastSyncMs > 0 ? new Date(lastSyncMs).toISOString() : null,
-      last_sync_age_ms: lastSyncMs > 0 ? now - lastSyncMs : null
-    };
-    const clean = added.length + modified.length + deleted.length === 0;
-    localChanges = { added, modified, deleted, clean };
-    lines.push(`  tracked:     ${trackedCount} document${trackedCount === 1 ? "" : "s"}`);
-    lines.push(
-      lastSyncMs > 0 ? `  last sync:   ${fmtDuration(now - lastSyncMs)} ago (${new Date(lastSyncMs).toLocaleString()})` : "  last sync:   never"
-    );
-    lines.push(
-      `  changes:     ${added.length} added, ${modified.length} modified, ${deleted.length} deleted`
-    );
+    const status = await readLocalSyncStatus();
+    sync = status.sync;
+    localChanges = status.localChanges;
+    lines.push(...status.lines);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     sync = { error: message };

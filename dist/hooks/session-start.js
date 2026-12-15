@@ -26952,13 +26952,12 @@ import os from "node:os";
 import crypto from "node:crypto";
 var STATE_FILE = path2.join(os.homedir(), ".config", "memlin", "state.json");
 var MAX_LAST_RESOLVE_SESSIONS = 32;
-var EMPTY = { documents: {} };
 async function readState() {
   try {
     const raw = await fs2.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
   } catch {
-    return { ...EMPTY };
+    return { documents: {} };
   }
 }
 async function writeState(state) {
@@ -28110,7 +28109,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.57";
+  cachedAgentVersion = "0.1.58";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -29427,6 +29426,8 @@ var MemlinApiClient = class {
       qs.set("project_id", opts.project_id === null ? "null" : opts.project_id);
     }
     if (opts.updated_after) qs.set("updated_after", opts.updated_after);
+    if (opts.limit !== void 0) qs.set("limit", String(opts.limit));
+    if (opts.offset !== void 0) qs.set("offset", String(opts.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await this.request(
       "GET",
@@ -36205,6 +36206,22 @@ var MAX_DONE_GATE_TAIL_BYTES = 4 * 1024 * 1024;
 var DONE_GATE_HEAD_BYTES = 64 * 1024;
 
 // packages/plugin-core/dist/scribe-notice.js
+async function takeNotice(key) {
+  try {
+    const seen = (await readState())[key];
+    if (!seen) return;
+    let taken;
+    await updateState((current2) => {
+      const latest = current2[key];
+      if (!latest || latest.session_id !== seen.session_id) return;
+      taken = latest;
+      delete current2[key];
+    });
+    return taken;
+  } catch {
+    return;
+  }
+}
 function count(value) {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
@@ -36232,39 +36249,17 @@ function buildScribeNotice(capturedValue, pendingValue) {
   ].join("\n");
 }
 async function takeScribeNotice(currentSessionId2) {
-  let state;
-  try {
-    state = await readState();
-  } catch {
-    return "";
-  }
-  const notice = state.scribe_notice;
+  const notice = await takeNotice("scribe_notice");
   const n = notice?.unsurfaced ?? 0;
   if (n <= 0) return "";
-  try {
-    delete state.scribe_notice;
-    await writeState(state);
-  } catch {
-  }
   if (currentSessionId2 && notice?.session_id && notice.session_id !== currentSessionId2) {
     return "";
   }
   return buildScribeNotice(n, notice?.pending);
 }
 async function takeCorrectionNotice(currentSessionId2) {
-  let state;
-  try {
-    state = await readState();
-  } catch {
-    return "";
-  }
-  const notice = state.correction_notice;
+  const notice = await takeNotice("correction_notice");
   if (!notice || !notice.rule_title) return "";
-  try {
-    delete state.correction_notice;
-    await writeState(state);
-  } catch {
-  }
   if (currentSessionId2 && notice.session_id && notice.session_id !== currentSessionId2) {
     return "";
   }
