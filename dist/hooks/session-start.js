@@ -28091,7 +28091,7 @@ async function readPrivateState() {
     return { sessions: {} };
   }
 }
-async function updatePrivateState(now, mutate) {
+async function updatePrivateState(now, mutate, current2) {
   const root = path6.join(path6.dirname(stateFile()), "private-state");
   await fs5.mkdir(root, { recursive: true, mode: 448 });
   const signal = AbortSignal.timeout(1250);
@@ -28099,6 +28099,7 @@ async function updatePrivateState(now, mutate) {
   try {
     signal.throwIfAborted();
     const state = await readPrivateState();
+    if (current2 && !await current2()) return false;
     if (!mutate(state)) return false;
     await writePrivateState(state, now);
     return true;
@@ -28159,9 +28160,9 @@ function accountPrivateActive(state, accountId, now) {
   const entry = state.accounts?.[accountId];
   return Boolean(entry && (entry.until === null || entry.until > now));
 }
-async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null) {
+async function notePrivateUntil(accountId, header, now = Date.now(), levelHeader = null, current2) {
   const apply = (state) => applyAccountPolicy(state, accountId, header, now, levelHeader);
-  if (apply(await readPrivateState())) await updatePrivateState(now, apply);
+  if (apply(await readPrivateState())) await updatePrivateState(now, apply, current2);
 }
 function applyAccountPolicy(state, accountId, header, now, levelHeader) {
   if (header === "denied") {
@@ -29626,7 +29627,7 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
 import { promises as fs11 } from "node:fs";
 import path14 from "node:path";
 import os14 from "node:os";
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID8 } from "node:crypto";
 
 // packages/plugin-core/dist/auth.js
 init_atomic_rename();
@@ -30144,7 +30145,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.74";
+  cachedAgentVersion = "0.1.75";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30295,6 +30296,13 @@ var MemlinApiClient = class {
     this.cfg = cfg;
   }
   cfg;
+  get sessionCacheKey() {
+    return this.cfg.session?.cacheKey;
+  }
+  async checkSession() {
+    if (this.cfg.session && !await this.cfg.session.current())
+      throw new MemlinApiError("Memlin sign-in changed. Choose your account again.", 409, "session_changed");
+  }
   /** The configured account (the light-gate cache key when a call names none). */
   get defaultAccountId() {
     return this.cfg.accountId;
@@ -30360,6 +30368,7 @@ var MemlinApiClient = class {
       opts.requestTimeoutMs ?? this.cfg.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
     );
     for (let attempt = 1; ; attempt++) {
+      if (this.cfg.session) await this.checkSession();
       let res;
       let text2;
       try {
@@ -30394,6 +30403,7 @@ var MemlinApiClient = class {
         } catch {
         }
       }
+      if (this.cfg.session) await this.checkSession();
       const refusalCode = await this.noteAuthOutcome(res.status, parsed, refusalAccountId);
       const refusedCode = parsed?.code;
       const privateRefusal = refusedCode === "private_mode" || refusedCode === "read_only_mode";
@@ -30402,7 +30412,8 @@ var MemlinApiClient = class {
           refusalAccountId,
           res.headers.get(PRIVATE_UNTIL_HEADER) ?? parsed?.private_until ?? null,
           Date.now(),
-          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null)
+          res.headers.get(PRIVATE_LEVEL_HEADER) ?? (refusedCode === "read_only_mode" ? "read_only" : null),
+          this.cfg.session?.current
         ).catch(() => {
         });
       }
@@ -30515,6 +30526,7 @@ var MemlinApiClient = class {
     );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
+    if (this.cfg.session) await this.checkSession();
     let response;
     try {
       response = await fetch(url2, {
@@ -30525,6 +30537,14 @@ var MemlinApiClient = class {
       });
     } catch (error40) {
       throw unreachableError(url2, error40, timeoutMs);
+    }
+    if (this.cfg.session) {
+      try {
+        await this.checkSession();
+      } catch (error40) {
+        await response.body?.cancel().catch(() => void 0);
+        throw error40;
+      }
     }
     if (response.ok) {
       if (opts.checkpointScope === 2 && response.headers.get("Memlin-Checkpoint-Scope") !== "2") {
@@ -31815,21 +31835,42 @@ async function getIdentityBoundAccessToken(config2) {
   }
   return accessToken;
 }
-async function getApi(opts = {}) {
+function getApi(opts = {}) {
+  return apiContext(opts);
+}
+function serviceActorKey(config2) {
+  if (!config2?.user_id || !config2.auth0_sub) return null;
+  return createHash6("sha256").update(JSON.stringify([resolveServiceApiUrl(config2), config2.user_id, config2.auth0_sub])).digest("hex");
+}
+var accountGeneration = 0;
+function accountSession(config2) {
+  const generation = accountGeneration;
+  const actor = serviceActorKey(config2);
+  return {
+    cacheKey: JSON.stringify([generation, config2.account_id, actor]),
+    current: async () => {
+      const [latest, token] = await Promise.all([readConfig(), readPersistedToken()]);
+      return Boolean(
+        generation === accountGeneration && actor && latest?.account_id === config2.account_id && serviceActorKey(latest) === actor && token && configMatchesAccessToken(latest, token.access_token)
+      );
+    }
+  };
+}
+async function apiContext(opts, accountOnly = false) {
   opts.signal?.throwIfAborted();
   const config2 = await readConfig();
   if (!config2) {
     opts.onUnavailable?.("unconfigured");
     return null;
   }
+  const session = accountOnly ? accountSession(config2) : void 0;
   try {
     await getIdentityBoundAccessToken(config2);
   } catch {
     opts.onUnavailable?.("authentication_unavailable");
     return null;
   }
-  const cwd = opts.cwd ?? process.cwd();
-  const overlay = await findWorkspaceBinding(cwd);
+  const overlay = accountOnly ? null : await findWorkspaceBinding(opts.cwd ?? process.cwd());
   const { workspaceBound, workspaceRoot, workspaceAccountName } = applyWorkspaceOverlay(
     config2,
     overlay
@@ -31842,7 +31883,8 @@ async function getApi(opts = {}) {
     baseUrl: apiUrl,
     ...opts.signal ? { signal: opts.signal } : {},
     getAccessToken: () => getIdentityBoundAccessToken(config2),
-    accountId: config2.account_id,
+    accountId: accountOnly ? opts.captureAccountId ?? config2.account_id : config2.account_id,
+    ...session ? { session } : {},
     authRefusal: { binding: workspaceRoot, accountName: workspaceAccountName },
     privateSession,
     readOnlySession
@@ -31902,7 +31944,7 @@ function log(msg) {
 init_workspace_binding();
 
 // packages/plugin-core/dist/automatic-capture.js
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { promises as fs12 } from "node:fs";
 import os15 from "node:os";
 import path15 from "node:path";
@@ -32246,7 +32288,7 @@ function effectiveAccountId(input) {
 
 // packages/plugin-core/dist/handoffs.js
 init_dist();
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 async function sessionHandoffContext(ctx, resolved, sessionId, host) {
   const { config: config2, workspaceBound } = ctx;
   if (!isRawCheckpointSessionId(sessionId) || resolveHost().kind !== host || ctx.privateSession || !checkpointRouteConfirmed(resolved, workspaceBound && !config2.project_id) || (resolved.project_id ? !["local-path", "git-remote"].includes(resolved.reason) : resolved.reason !== "none") || resolved.lookup_denied || accountBindingHazard(resolved) !== "none" || workspaceBound && (resolved.account_id && resolved.account_id !== config2.account_id || config2.project_id && resolved.project_id !== config2.project_id))
@@ -32300,7 +32342,7 @@ function verifiedThought(packet, opts) {
   if (!opts.sessionId || !opts.accountId || !packet.target_agent_installation_id || packet.packet_truncated || typeof packet.packet_markdown !== "string")
     return false;
   const frozen = packet.packet_markdown.split("\n").at(-1) ?? "";
-  if (createHash7("sha256").update(frozen, "utf8").digest("hex") !== packet.context_bundle_id)
+  if (createHash8("sha256").update(frozen, "utf8").digest("hex") !== packet.context_bundle_id)
     return false;
   try {
     const context = JSON.parse(frozen);
@@ -32492,7 +32534,7 @@ init_dist();
 import { promises as fs18 } from "node:fs";
 import os19 from "node:os";
 import path21 from "node:path";
-import { createHash as createHash8, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash9, randomUUID as randomUUID10 } from "node:crypto";
 init_companion_client();
 
 // packages/plugin-core/dist/light-worker.js
@@ -32504,7 +32546,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash10, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID13 } from "node:crypto";
 import { promises as fs21, constants as fsConstants3 } from "node:fs";
 init_workspace_binding();
 import path27 from "node:path";
@@ -38209,7 +38251,7 @@ function scribeProfile(service, user, cwd) {
 
 // packages/plugin-core/dist/scribe-notice.js
 init_dist();
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 init_workspace_binding();
 async function noticeScope(session, cwd, expected) {
   try {
@@ -38225,7 +38267,7 @@ async function noticeScope(session, cwd, expected) {
     const { account_id: account, project_id: project } = pin.binding;
     const service = resolveServiceApiUrl(config2);
     if (!account || !project || expected && (expected.accountId !== account || expected.projectId !== project || expected.userId !== config2.user_id || expected.serviceUrl !== service) || await captureLevel(session, Date.now(), account)) return null;
-    return createHash9("sha256").update(JSON.stringify([
+    return createHash10("sha256").update(JSON.stringify([
       service,
       config2.user_id,
       config2.auth0_sub,
