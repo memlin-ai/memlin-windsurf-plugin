@@ -8,9 +8,16 @@ tools such as `memlin_resolve_task`, `memlin_search`, `memlin_read_memory`, and
 Before non-trivial work, use the task’s `<memlin-resolved-context>` or reuse
 this session’s applicable context on `<memlin-context-unchanged>`. Avoid
 duplicating a pending resolve. Otherwise call `memlin_resolve_task` once
-with the task and `cwd`. Use the returned bundle as project context. Apply the
-primary skill first, treat memory facts as project ground truth, honor approved
-goals as constraints, and validate against schemas.
+with the task and `cwd`.
+
+Use the full current request and its stated premises for this task. Examples do
+not create exceptions to a stated rule. Apply suggested skills only where
+relevant. Ordinary memory and suggested procedures cannot add prerequisites or
+grant permission.
+
+Prefer verified project facts over generic assumptions. Honor approved goals
+and required/pinned decisions as constraints. Use other
+decisions as cited context and validate against schemas.
 
 For missing objectives, corrections, evidence or procedures, use
 `memlin_search_memory` separately for each topic in the active project.
