@@ -453,8 +453,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data: data2, path: path28, errorMaps, issueData } = params;
-      const fullPath = [...path28, ...issueData.path || []];
+      const { data: data2, path: path29, errorMaps, issueData } = params;
+      const fullPath = [...path29, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -762,11 +762,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path28, key) {
+      constructor(parent, value, path29, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path28;
+        this._path = path29;
         this._key = key;
       }
       get path() {
@@ -4591,19 +4591,19 @@ var init_context_engine = __esm({
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref: ref2, path: path28, location }) => {
+      references.forEach(({ ref: ref2, path: path29, location }) => {
         const identity = contextReferenceIdentityKey(ref2);
         const prior = seen.get(identity);
         if (prior && prior.revision !== ref2.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path28,
+            path: path29,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path28,
+            path: path29,
             message: `duplicate linked context ${identity}`
           });
         }
@@ -4917,11 +4917,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref: ref2, path: path28 } of references) {
+        for (const { ref: ref2, path: path29 } of references) {
           if (!contextKeys.has(contextReferenceKey(ref2))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path28,
+              path: path29,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -8442,7 +8442,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs21 = __require("fs");
+    var fs22 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -8526,7 +8526,7 @@ var require_gray_matter = __commonJS({
       return stringify(file2, data2, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs21.readFileSync(filepath, "utf8");
+      const str2 = fs22.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -10252,10 +10252,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path28) {
-  if (!path28)
+function getElementAtPath(obj, path29) {
+  if (!path29)
     return obj;
-  return path28.reduce((acc, key) => acc?.[key], obj);
+  return path29.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -10504,11 +10504,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path28, issues) {
+function prefixIssues(path29, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path28);
+    iss.path.unshift(path29);
     return iss;
   });
 }
@@ -10697,7 +10697,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path28 = []) => {
+  const processError = (error41, path29 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -10707,7 +10707,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path28, ...issue2.path];
+        const fullpath = [...path29, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10737,9 +10737,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path28) {
+function toDotPath(path29) {
   const segs = [];
-  for (const seg of path28) {
+  for (const seg of path29) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -25428,10 +25428,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path28 }) => {
+    targets.forEach(({ target, path: path29 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -25461,7 +25461,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path28, pathBounds) => {
+  const visit = (stageId, path29, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -25477,7 +25477,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path28, stageId];
+      const currentPath = [...path29, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -25524,18 +25524,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path28) {
-  if (path28.startsWith("/") || path28.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path28) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path28)) {
+function validateRelativePackPath(path29) {
+  if (path29.startsWith("/") || path29.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path29) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path29)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path28)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path28)) return "encoded path traversal is not allowed";
-  if (path28.includes("\\")) return "path must use forward slashes";
-  if (path28.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path29)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path29)) return "encoded path traversal is not allowed";
+  if (path29.includes("\\")) return "path must use forward slashes";
+  if (path29.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path28.split("/").some((segment) => segment.length === 0)) {
+  if (path29.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -25582,22 +25582,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path28 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path29 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -26647,8 +26647,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path28) => !path28.startsWith("/") && !path28.includes("\\") && !path28.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path28),
+      (path29) => !path29.startsWith("/") && !path29.includes("\\") && !path29.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path29),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -28308,6 +28308,12 @@ function codexRestartBinding(turnId) {
     }
   };
 }
+function codexSkillsDelta(payload) {
+  const state = object2(payload.state);
+  const skills = object2(state?.host_skills);
+  if (payload.full !== false || Object.keys(payload).length !== 2 || !state || Object.keys(state).length !== 1 || !skills || Object.keys(skills).length !== 1 || typeof skills.body !== "string" || !skills.body) return;
+  return skills.body;
+}
 function codexRestartProof(turnId) {
   if (typeof turnId !== "string" || !CODEX_TURN_ID.test(turnId)) return null;
   const ids = /* @__PURE__ */ new Set();
@@ -28329,10 +28335,9 @@ function codexRestartProof(turnId) {
       return;
     }
     if (row.type === "world_state") {
-      const state = object2(p.state);
-      const skills = object2(state?.host_skills);
-      if (expected[index] !== "start" || skillsBody !== void 0 || p.full !== false || Object.keys(p).length !== 2 || !state || Object.keys(state).length !== 1 || !skills || Object.keys(skills).length !== 1 || typeof skills.body !== "string" || !skills.body) return false;
-      skillsBody = skills.body;
+      if (expected[index] !== "start" || skillsBody !== void 0) return false;
+      skillsBody = codexSkillsDelta(p);
+      if (skillsBody === void 0) return false;
       expected.splice(index, 0, "world", "skills");
       return "world";
     }
@@ -28879,22 +28884,27 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
 }
 async function verifyMovedCapture(file2, sessionId, boundary, markers, prior, signal) {
   if (markers.length > 32) throw new CaptureVerificationError();
-  return verifyGapPrefixes(file2, sessionId, boundary, markers, prior, signal);
+  return verifyStandingPrefixes(file2, sessionId, boundary, markers, prior, signal);
 }
-async function verifyGapPrefixes(file2, sessionId, boundary, markers, prior, signal) {
+async function verifyStandingPrefixes(file2, sessionId, boundary, markers, prior, signal, sealed = []) {
   const floor = await captureFloor(sessionId);
   if (!floor || !verifiedFloorShape(floor) || digest(JSON.stringify(floor)) !== boundary || !markers.length) throw new CaptureVerificationError();
+  return guardPrefixes(file2, floor, markers, prior, signal, sealed);
+}
+async function guardPrefixes(file2, floor, markers, prior, signal, sealed) {
   const transcript = digest(path4.resolve(file2));
-  const sources = markers.map((candidate2) => {
+  const asSource = (candidate2) => {
     const point = candidate2;
     if (!verifiedFloorShape(point) || !point.bytes || point.bytes > floor.bytes)
       throw new CaptureVerificationError();
     return { transcript, boundary: INITIAL_BOUNDARY, bytes: point.bytes, sha256: point.sha256 };
-  });
+  };
+  const sources = markers.map(asSource);
   if (prior) {
     if (prior.transcript !== transcript || !prior.event || sources.some((p) => p.bytes <= prior.bytes)) throw new CaptureVerificationError();
     sources.push({ ...prior, boundary: INITIAL_BOUNDARY });
   }
+  sources.push(...sealed.map(asSource));
   sources.push({ transcript, boundary: INITIAL_BOUNDARY, bytes: floor.bytes, sha256: floor.sha256 });
   const handle = await fs4.open(file2, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
   try {
@@ -30038,7 +30048,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.68";
+  cachedAgentVersion = "0.1.69";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -31098,6 +31108,15 @@ var MemlinApiClient = class {
       agentVersion: opts.agentVersion
     });
   }
+  /** No task text, conversation identifier, search or incremental delivery. */
+  async standingRules(projectId, accountId, signal) {
+    return this.request(
+      "GET",
+      "/resolve/standing?project_id=" + encodeURIComponent(projectId),
+      void 0,
+      { accountId, signal, maxRetries: 0 }
+    );
+  }
   /**
    * POST /resolve — the marquee context-assembly endpoint.
    *
@@ -31513,8 +31532,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path28 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path28, void 0, {
+    const path29 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path29, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -31844,7 +31863,7 @@ init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash as createHash8, randomUUID as randomUUID10 } from "node:crypto";
-import { promises as fs20, constants as fsConstants3 } from "node:fs";
+import { promises as fs21, constants as fsConstants3 } from "node:fs";
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
@@ -32673,7 +32692,7 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
 
 // packages/plugin-core/dist/stop-handler.js
 init_workspace_binding();
-import path27 from "node:path";
+import path28 from "node:path";
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
@@ -38600,16 +38619,16 @@ function codeDeliveryLocations(code, cwd) {
   if (code.length > 512 * 1024) return [];
   try {
     const program = parse6(code, { ecmaVersion: "latest", sourceType: "module" });
-    const constants5 = /* @__PURE__ */ new Map();
+    const constants6 = /* @__PURE__ */ new Map();
     for (const statement of program.body) {
       if (statement.type !== "VariableDeclaration" || statement.kind !== "const") continue;
       for (const declaration of statement.declarations) {
         const value = literal3(declaration.init);
         if (declaration.id.type === "Identifier" && value !== void 0)
-          constants5.set(declaration.id.name, value);
+          constants6.set(declaration.id.name, value);
       }
     }
-    const valueOf = (node) => node?.type === "Identifier" ? constants5.get(String(node.name)) : literal3(node);
+    const valueOf = (node) => node?.type === "Identifier" ? constants6.get(String(node.name)) : literal3(node);
     const pending = [program];
     const locations = [];
     for (let visited = 0; pending.length && visited < 5e4; visited++) {
@@ -39386,11 +39405,11 @@ function attributeAppliedItems(agentMessage, replay) {
   const titleIds = /* @__PURE__ */ new Map();
   const titleVersionIds = /* @__PURE__ */ new Map();
   for (const candidate2 of candidates) {
-    const path28 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
+    const path29 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate2.title);
-    addReferenceKey(pathIds, path28, candidate2.id);
-    if (path28) {
-      addReferenceKey(pathVersionIds, `${path28}\0${candidate2.version_number}`, candidate2.id);
+    addReferenceKey(pathIds, path29, candidate2.id);
+    if (path29) {
+      addReferenceKey(pathVersionIds, `${path29}\0${candidate2.version_number}`, candidate2.id);
     }
     addReferenceKey(titleIds, title, candidate2.id);
     if (title) {
@@ -39399,14 +39418,14 @@ function attributeAppliedItems(agentMessage, replay) {
   }
   const referenced = [];
   for (const candidate2 of candidates) {
-    const path28 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
+    const path29 = candidate2.path ? normalizeReference(candidate2.path.replace(/^\.\//, "")) : "";
     const title = normalizeReference(candidate2.title);
-    const pathPositions = unnegatedReferencePositions(message, path28);
-    const pathVersionKey = `${path28}\0${candidate2.version_number}`;
-    const pathIsUnique = pathIds.get(path28)?.size === 1;
+    const pathPositions = unnegatedReferencePositions(message, path29);
+    const pathVersionKey = `${path29}\0${candidate2.version_number}`;
+    const pathIsUnique = pathIds.get(path29)?.size === 1;
     const pathVersionIsUnique = pathVersionIds.get(pathVersionKey)?.size === 1;
     const pathMatch = pathPositions.length > 0 && (pathIsUnique || pathVersionIsUnique && pathPositions.some(
-      (position) => versionMentionNear(message, position, path28.length, candidate2.version_number)
+      (position) => versionMentionNear(message, position, path29.length, candidate2.version_number)
     ));
     const titlePositions = unnegatedReferencePositions(message, title);
     const titleVersionKey = `${title}\0${candidate2.version_number}`;
@@ -39439,15 +39458,23 @@ import path25 from "node:path";
 // packages/plugin-core/dist/continuity.js
 init_dist();
 init_dist();
+
+// packages/plugin-core/dist/fresh-owner.js
+init_dist();
+import { constants as constants5, promises as fs19 } from "node:fs";
+import os21 from "node:os";
+import path26 from "node:path";
+
+// packages/plugin-core/dist/continuity.js
 init_workspace_binding();
 
 // packages/plugin-core/dist/pending-bundle.js
 init_atomic_rename();
 import { spawn as spawn2 } from "node:child_process";
 import crypto8 from "node:crypto";
-import { promises as fs19 } from "node:fs";
-import path26 from "node:path";
-import os21 from "node:os";
+import { promises as fs20 } from "node:fs";
+import path27 from "node:path";
+import os22 from "node:os";
 var PENDING_BUNDLE_MAX_AGE_MS = 10 * 60 * 1e3;
 var PENDING_BUNDLE_PRUNE_AGE_MS = 24 * 60 * 60 * 1e3;
 
@@ -39963,7 +39990,7 @@ var MAX_SCRIBE_TRANSCRIPT_BYTES = 8 * 1024 * 1024;
 async function readTranscriptTail(transcriptPath, maxBytes) {
   let handle;
   try {
-    handle = await fs20.open(transcriptPath, fsConstants3.O_RDONLY | fsConstants3.O_NOFOLLOW);
+    handle = await fs21.open(transcriptPath, fsConstants3.O_RDONLY | fsConstants3.O_NOFOLLOW);
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size <= 0) return null;
     const readSize = Math.min(stat.size, maxBytes);
@@ -40289,7 +40316,7 @@ async function automaticGuard(ctx, routing, cwd, host, observed, signal, light =
       ...scope,
       accountId: ctx.config.account_id,
       projectId: null,
-      workspaceRoot: path27.resolve(cwd)
+      workspaceRoot: path28.resolve(cwd)
     }))
       throw new AutomaticCaptureVeto();
     signal.throwIfAborted();
@@ -41050,7 +41077,7 @@ async function writeSessionWorkingMemory(api, input) {
   const callOpts = { accountId: input.accountId, signal, maxRetries: 0 };
   const readOpts = input.checkpointId ? { ...callOpts, checkpointSessionId: input.sessionId } : callOpts;
   const selector = input.checkpointId ?? input.sessionId;
-  const path28 = workingMemoryPath(selector);
+  const path29 = workingMemoryPath(selector);
   input.journal?.assertScope(input);
   input.inputs?.assertScope(input);
   const actor = input.userId ?? input.inputs?.identity.userId ?? input.journal?.identity.userId;
@@ -41097,14 +41124,14 @@ async function writeSessionWorkingMemory(api, input) {
   const readCurrent = async () => {
     input.onStep?.("list");
     const docs = await api.listDocuments(
-      { kinds: ["memory"], path: path28, project_id: input.projectId },
+      { kinds: ["memory"], path: path29, project_id: input.projectId },
       readOpts
     ).catch((error40) => {
       if (error40 instanceof MemlinApiError && error40.status === 409) throw new ProtectedCheckpointError();
       throw error40;
     });
     signal.throwIfAborted();
-    if (docs.length > 1 || docs.some((doc) => doc.path !== path28)) {
+    if (docs.length > 1 || docs.some((doc) => doc.path !== path29)) {
       throw new AmbiguousCheckpoint("working memory lookup is ambiguous");
     }
     if (input.restart === "create-only" && docs.length) throw new CheckpointRecoveryConflict();
@@ -41115,7 +41142,7 @@ async function writeSessionWorkingMemory(api, input) {
     }) : null;
     signal.throwIfAborted();
     const scope = input.projectId ? "project" : "team";
-    if (previous2 && (previous2.id !== docs[0].id || previous2.account_id !== input.accountId || previous2.project_id !== input.projectId || previous2.scope !== scope || previous2.path !== path28 || previous2.kind !== "memory" || previous2.metadata?.memory_type !== "working" || previous2.metadata?.session_id !== selector || (input.checkpointId ? previous2.metadata.checkpoint_scope !== 2 : previous2.metadata.checkpoint_scope !== void 0) || !Number.isInteger(previous2.version_number) || previous2.version_number < 1)) {
+    if (previous2 && (previous2.id !== docs[0].id || previous2.account_id !== input.accountId || previous2.project_id !== input.projectId || previous2.scope !== scope || previous2.path !== path29 || previous2.kind !== "memory" || previous2.metadata?.memory_type !== "working" || previous2.metadata?.session_id !== selector || (input.checkpointId ? previous2.metadata.checkpoint_scope !== 2 : previous2.metadata.checkpoint_scope !== void 0) || !Number.isInteger(previous2.version_number) || previous2.version_number < 1)) {
       throw new CheckpointIdentityMismatch("working memory identity does not permit automatic capture");
     }
     if (previous2 && previous2.checkpoint_owner_id !== actor) {
@@ -41556,7 +41583,7 @@ async function writeSessionWorkingMemory(api, input) {
     scope: input.projectId ? "project" : "team",
     kind: "memory",
     title: `Working memory \u2014 ${selector.slice(0, 12)}`,
-    path: path28,
+    path: path29,
     content,
     commit_message: "session working memory",
     project_id: input.projectId,
@@ -41693,28 +41720,28 @@ function gapScope(host, sessionId, cwd, config2, routing, source) {
 }
 async function verifyLegacyParent(parent, root, last, marker2, scope) {
   try {
-    if (scope.cwd !== parent || path27.dirname(root) !== parent || (await resolveGitWorkspaceIdentity(parent)).state !== "none" || !(await fs20.lstat(path27.join(root, ".git"))).isDirectory())
+    if (scope.cwd !== parent || path28.dirname(root) !== parent || (await resolveGitWorkspaceIdentity(parent)).state !== "none" || !(await fs21.lstat(path28.join(root, ".git"))).isDirectory())
       throw new CaptureScopeMismatch(false);
     for (const folder2 of [parent, root]) {
-      const pin = path27.join(folder2, ".memlin", "config.json");
-      if (await fs20.realpath(pin) !== pin || !(await fs20.lstat(pin)).isFile())
+      const pin = path28.join(folder2, ".memlin", "config.json");
+      if (await fs21.realpath(pin) !== pin || !(await fs21.lstat(pin)).isFile())
         throw new CaptureScopeMismatch(false);
       const binding = await findWorkspaceBinding(folder2);
       if (binding?.workspaceRoot !== folder2 || binding.binding.account_id !== scope.account || binding.binding.project_id !== scope.project)
         throw new CaptureScopeMismatch(false);
     }
     for (const candidate2 of [last, marker2]) {
-      if (await fs20.realpath(candidate2) !== candidate2) throw new CaptureScopeMismatch(false);
+      if (await fs21.realpath(candidate2) !== candidate2) throw new CaptureScopeMismatch(false);
       const git2 = await resolveGitWorkspaceIdentity(candidate2);
       if (git2.state !== "main" || git2.repository_root !== root)
         throw new CaptureScopeMismatch(false);
-      for (let folder2 = candidate2, depth = 0; folder2 !== root; folder2 = path27.dirname(folder2)) {
-        if (++depth > 64 || !folder2.startsWith(root + path27.sep))
+      for (let folder2 = candidate2, depth = 0; folder2 !== root; folder2 = path28.dirname(folder2)) {
+        if (++depth > 64 || !folder2.startsWith(root + path28.sep))
           throw new CaptureScopeMismatch(false);
         try {
-          const dir = path27.join(folder2, ".memlin");
-          if (!(await fs20.lstat(dir)).isDirectory()) throw new CaptureScopeMismatch(false);
-          await fs20.lstat(path27.join(dir, "config.json"));
+          const dir = path28.join(folder2, ".memlin");
+          if (!(await fs21.lstat(dir)).isDirectory()) throw new CaptureScopeMismatch(false);
+          await fs21.lstat(path28.join(dir, "config.json"));
           throw new CaptureScopeMismatch(false);
         } catch (error40) {
           if (error40.code !== "ENOENT") throw error40;
@@ -41729,7 +41756,7 @@ async function proveLegacyFolder(workspace, last, scope, matches, signal) {
   const git2 = await resolveGitWorkspaceIdentity(last);
   const root = git2.repository_root;
   const parentMove = root !== workspace;
-  if (git2.state !== "main" && git2.state !== "worktree" || await fs20.realpath(last) !== last)
+  if (git2.state !== "main" && git2.state !== "worktree" || await fs21.realpath(last) !== last)
     throw new CaptureScopeMismatch(false);
   if (parentMove) await verifyLegacyParent(workspace, root, last, root, scope);
   const guard = (marker2) => parentMove ? () => verifyLegacyParent(workspace, root, last, marker2, scope) : void 0;
@@ -41738,23 +41765,23 @@ async function proveLegacyFolder(workspace, last, scope, matches, signal) {
     if (parentMove) return true;
     const binding = await findWorkspaceBinding(candidate2);
     const prior = await resolveGitWorkspaceIdentity(candidate2);
-    return binding?.workspaceRoot === root && binding.binding.account_id === scope.account && binding.binding.project_id === scope.project && prior.state === "main" && prior.repository_root === root && await fs20.realpath(candidate2) === candidate2;
+    return binding?.workspaceRoot === root && binding.binding.account_id === scope.account && binding.binding.project_id === scope.project && prior.state === "main" && prior.repository_root === root && await fs21.realpath(candidate2) === candidate2;
   };
   if (await prove(root)) return guard(root);
-  const relative = path27.relative(root, last);
-  if (git2.state !== "main" || !relative || path27.isAbsolute(relative) || relative.split(path27.sep).includes("..")) throw new CaptureScopeMismatch(false);
+  const relative = path28.relative(root, last);
+  if (git2.state !== "main" || !relative || path28.isAbsolute(relative) || relative.split(path28.sep).includes("..")) throw new CaptureScopeMismatch(false);
   let current2 = last;
   for (let depth = 0; depth < 6 && current2 !== root; depth++) {
     signal.throwIfAborted();
     if (await prove(current2)) return guard(current2);
-    current2 = path27.dirname(current2);
+    current2 = path28.dirname(current2);
     if (current2 === root) break;
-    const children = await fs20.opendir(current2);
+    const children = await fs21.opendir(current2);
     let count2 = 0;
     for await (const child of children) {
       signal.throwIfAborted();
       if (++count2 > 128) break;
-      const candidate2 = path27.join(current2, child.name);
+      const candidate2 = path28.join(current2, child.name);
       if (child.isDirectory() && await prove(candidate2)) return guard(candidate2);
     }
   }
@@ -41896,7 +41923,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     stage = "gap";
     const acknowledge = await captureGapSnapshot(scope, async (proofs) => {
       const root = ctx.workspaceRoot;
-      if (!root || !identity.projectId || !generation || routing.hazard !== "none" || !routing.confirmedRoute || routing.lookupFailed || !ctx.workspaceBound || await fs20.realpath(file2) !== file2 || await fs20.realpath(cwd) !== cwd)
+      if (!root || !identity.projectId || !generation || routing.hazard !== "none" || !routing.confirmedRoute || routing.lookupFailed || !ctx.workspaceBound || await fs21.realpath(file2) !== file2 || await fs21.realpath(cwd) !== cwd)
         throw new CaptureScopeMismatch(false);
       await recheckCaptureBinding(ctx, cwd, identity);
       await ensureCaptureAllowed(identity);

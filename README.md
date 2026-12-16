@@ -29,7 +29,7 @@ manual scribe/sync commands.
   Bare `memlin scribe` finds a session by itself only in Claude Code; here it
   reads nothing, sends nothing and exits 2.
 - **Hooks:** `pre_user_prompt` runs session-start once per trajectory (plan
-  sync, handoff auto-accept, heartbeat); guardrails for writes, commands, and
+  sync, waiting handoff notices, heartbeat); guardrails for writes, commands, and
   MCP calls; plan sync after writes; and turn capture from Windsurf's
   documented Cascade hook events.
 

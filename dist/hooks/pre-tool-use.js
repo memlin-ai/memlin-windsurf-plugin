@@ -27752,7 +27752,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.68";
+  cachedAgentVersion = "0.1.69";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28811,6 +28811,15 @@ var MemlinApiClient = class {
       agentKind: opts.agentKind,
       agentVersion: opts.agentVersion
     });
+  }
+  /** No task text, conversation identifier, search or incremental delivery. */
+  async standingRules(projectId, accountId, signal) {
+    return this.request(
+      "GET",
+      "/resolve/standing?project_id=" + encodeURIComponent(projectId),
+      void 0,
+      { accountId, signal, maxRetries: 0 }
+    );
   }
   /**
    * POST /resolve — the marquee context-assembly endpoint.
