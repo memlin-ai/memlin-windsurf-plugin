@@ -30144,7 +30144,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.1.73";
+  cachedAgentVersion = "0.1.74";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -32504,7 +32504,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash10, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash10, randomUUID as randomUUID13 } from "node:crypto";
 import { promises as fs21, constants as fsConstants3 } from "node:fs";
 init_workspace_binding();
 import path27 from "node:path";
@@ -38335,8 +38335,10 @@ async function takeCorrectionNotice(currentSessionId2) {
 
 // packages/plugin-core/dist/session-decisions.js
 init_dist();
+import { randomUUID as randomUUID12 } from "node:crypto";
 init_workspace_binding();
 var READ_TIMEOUT_MS = 1500;
+var WRITE_LEASE_MS = 5e3;
 var uuid8 = (value) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 function strings(v) {
   return Array.isArray(v) ? v.filter((s) => typeof s === "string" && s.trim().length > 0).slice(0, 5) : [];
@@ -38385,11 +38387,23 @@ async function currentScope(host, sessionId, cwd, route) {
   return noticeScope(sessionId, cwd, route);
 }
 function candidate(queue, urgent) {
-  if (!queue || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
+  if (!queue || queue.writing && Date.now() >= queue.writing.at && Date.now() - queue.writing.at < WRITE_LEASE_MS || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
     return;
   return queue.pending.find(
     (d) => uuid8(d.id) && uuid8(d.runId) && isDecisionKind(d.kind) && !queue.offered_ids.includes(d.id) && (!urgent || d.urgent === true && DECISION_KINDS[d.kind].urgent)
   );
+}
+var reserve = /* @__PURE__ */ Symbol("reserve-decision-output");
+async function writeDecisionFrame(offer2, write) {
+  const finish = await offer2?.[reserve]?.().catch(() => void 0);
+  let written = false;
+  try {
+    written = await write(finish && offer2 ? offer2 : null);
+    return written;
+  } finally {
+    await finish?.(written === true).catch(() => {
+    });
+  }
 }
 var NONE = { decisions: [], block: "", systemMessage: "" };
 async function offer(opts, urgent) {
@@ -38419,7 +38433,8 @@ async function offer(opts, urgent) {
     };
     const access = readResolveAccess({ ...route, host, cwd, sessionId, captureBoundary: boundary });
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
-    const current2 = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key2, generation) && resolveAccessCurrent(access) && !signal.aborted;
+    const inScope = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key2, generation) && resolveAccessCurrent(access);
+    const current2 = async () => await inScope() && !signal.aborted;
     const api = new MemlinApiClient({
       baseUrl: route.serviceUrl,
       accountId: route.accountId,
@@ -38447,38 +38462,49 @@ async function offer(opts, urgent) {
     const block = inboxOnly ? "" : renderDecisionBlock(decision, { host, nowMs, maxBytes: opts.maxBytes });
     if (!inboxOnly && !block) return NONE;
     const systemMessage = inboxOnly ? "" : decisionNoticeLine(decision, 700, nowMs);
-    let offeredAt = -1;
-    await updateState(
-      async (state) => {
+    const sameRef = (next) => next?.id === ref2.id && next.runId === ref2.runId && next.kind === ref2.kind && next.urgent === ref2.urgent;
+    const checkedAt = Date.now();
+    const valid = async () => await inScope() && Date.now() >= checkedAt && Date.now() - checkedAt < 15e3 && Date.parse(d.deadlineAt) > Date.now();
+    if (inboxOnly) {
+      await updateState(async (state) => {
         const queue = state.scoped_session_decisions?.[scope];
         const next = candidate(queue, urgent);
-        if (!next || !queue || next.id !== ref2.id || next.runId !== ref2.runId || next.kind !== ref2.kind || next.urgent !== ref2.urgent || !await current2() || !(Date.parse(d.deadlineAt) > Date.now()))
-          return;
-        const index = queue.pending.indexOf(next);
-        queue.pending.splice(index, 1);
-        if (inboxOnly) return;
-        queue.offered_ids.push(ref2.id);
-        if (urgent) queue.urgent_offered++;
-        queue.at = nowMs;
-        offeredAt = index;
-      },
-      { requireLock: true }
-    );
-    if (offeredAt < 0) return NONE;
-    if (await current2() && Date.parse(d.deadlineAt) > Date.now())
-      return { decisions: [decision], block, systemMessage };
-    await updateState(
-      (state) => {
-        const queue = state.scoped_session_decisions?.[scope];
-        if (!queue || queue.pending.some((item) => item.id === ref2.id)) return;
-        const index = queue.offered_ids.indexOf(ref2.id);
-        if (index === -1) return;
-        queue.offered_ids.splice(index, 1);
-        if (urgent) queue.urgent_offered--;
-        queue.pending.splice(offeredAt, 0, ref2);
-      },
-      { requireLock: true }
-    );
+        if (queue && next && sameRef(next) && await current2())
+          queue.pending.splice(queue.pending.indexOf(next), 1);
+      }, { requireLock: true });
+      return NONE;
+    }
+    return {
+      decisions: [decision],
+      block,
+      systemMessage,
+      async [reserve]() {
+        const token = randomUUID12();
+        const state = await updateState(async (state2) => {
+          const queue = state2.scoped_session_decisions?.[scope];
+          if (queue && sameRef(candidate(queue, urgent)) && await valid())
+            queue.writing = { token, at: Date.now() };
+        }, { requireLock: true });
+        const lease = state.scoped_session_decisions?.[scope]?.writing;
+        if (lease?.token !== token) return;
+        const finish = async (written) => {
+          await updateState((state2) => {
+            const queue = state2.scoped_session_decisions?.[scope];
+            if (queue?.writing?.token !== token) return;
+            delete queue.writing;
+            if (!written) return;
+            const next = candidate(queue, urgent);
+            if (!next || !sameRef(next)) return;
+            queue.pending.splice(queue.pending.indexOf(next), 1);
+            queue.offered_ids.push(ref2.id);
+            if (urgent) queue.urgent_offered++;
+            queue.at = nowMs;
+          }, { requireLock: true });
+        };
+        if (await valid() && Date.now() - lease.at < WRITE_LEASE_MS) return finish;
+        await finish(false);
+      }
+    };
   } catch {
   }
   return NONE;
@@ -38812,8 +38838,8 @@ async function runResolveWithBudget(opts) {
       bundle.prompt_origin = origin;
     return bundle;
   };
-  const reserve = opts.host === "claude-code" && opts.claudeCheckpointReserve && opts.sessionId && !level && opts.budgetMs === void 0 && !process.env.MEMLIN_RESOLVE_BUDGET_MS ? Math.max(0, Math.floor(CLAUDE_CHECKPOINT_CUTOFF_MS - startupMs) - budget) : 0;
-  const outputFile = (level || clipped ? canonicalPendingBundlePathFor : pendingBundlePathFor)(
+  const reserve2 = opts.host === "claude-code" && opts.claudeCheckpointReserve && opts.sessionId && !level && opts.budgetMs === void 0 && !process.env.MEMLIN_RESOLVE_BUDGET_MS ? Math.max(0, Math.floor(CLAUDE_CHECKPOINT_CUTOFF_MS - startupMs) - budget) : 0;
+  const outputFile = (level || clipped || opts.lifecycle ? canonicalPendingBundlePathFor : pendingBundlePathFor)(
     opts.cwd,
     opts.host,
     opts.sessionId ?? null,
@@ -38838,7 +38864,7 @@ async function runResolveWithBudget(opts) {
           MEMLIN_RESOLVE_NONCE: nonce,
           MEMLIN_CLAUDE_FRAME_BYTES: String(opts.claudeFrameBytes ?? ""),
           MEMLIN_RESOLVE_INLINE_UNTIL: String(started + budget),
-          MEMLIN_CHECKPOINT_RESERVE_MS: String(reserve),
+          MEMLIN_CHECKPOINT_RESERVE_MS: String(reserve2),
           MEMLIN_RESOLVE_TASK_CLIPPED: clipped ? "1" : "0",
           MEMLIN_RESOLVE_CAPTURE_LEVEL: level ?? "",
           // The identity the claim below matches on. Without it the child
@@ -38852,12 +38878,14 @@ async function runResolveWithBudget(opts) {
           // Forward the agent's session id so the resolve's usage_event is
           // attributable to this session (concurrent-work awareness).
           MEMLIN_SESSION_ID: opts.sessionId ?? "",
-          ...opts.turnId ? { MEMLIN_TURN_ID: opts.turnId } : {}
+          // A lifecycle lookup cannot reuse the prior prompt's native turn.
+          MEMLIN_RESOLVE_LIFECYCLE: opts.lifecycle ? "1" : "",
+          ...opts.lifecycle ? { MEMLIN_TURN_ID: "" } : opts.turnId ? { MEMLIN_TURN_ID: opts.turnId } : {}
         },
         // Detached + no shared stdio: when the caller stops waiting, the
         // child owns its own lifetime and finishes in the background.
         detached: true,
-        stdio: level || reserve || localTurn ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
+        stdio: level || reserve2 || localTurn ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
       });
     } catch {
       resolve({ bundle: null, stillRunning: false });
@@ -38889,7 +38917,7 @@ async function runResolveWithBudget(opts) {
         captureBoundary: boundary,
         task,
         nonce,
-        canonical: clipped
+        canonical: clipped || !!opts.lifecycle
       }).finally(() => {
         claimInFlight = null;
       });
@@ -38927,10 +38955,10 @@ async function runResolveWithBudget(opts) {
     };
     const remaining = () => Math.max(0, started + budget - Date.now());
     let timer = setTimeout(onDeadline, remaining());
-    if (reserve) {
+    if (reserve2) {
       child.once("message", (message) => {
         if (settled || message !== nonce || !remaining()) return;
-        budget += reserve;
+        budget += reserve2;
         clearTimeout(timer);
         timer = setTimeout(onDeadline, remaining());
         if (child.connected) child.disconnect();
@@ -39109,7 +39137,16 @@ async function main() {
   if (isIgnorablePrompt(prompt)) {
     return startup ? emitAdditionalContext(startup) : allow();
   }
-  const scribeNotice = (await takeSessionDecisions({ sessionId, host: "windsurf", cwd })).block + await takeCorrectionNotice(sessionId ?? void 0) + await takeScribeNotice(sessionId ?? void 0) + (startup ? startup + "\n\n" : "");
+  const decision = await takeSessionDecisions({ sessionId, host: "windsurf", cwd });
+  const scribeNotice = await takeCorrectionNotice(sessionId ?? void 0) + await takeScribeNotice(sessionId ?? void 0) + (startup ? startup + "\n\n" : "");
+  const emit = (context) => writeDecisionFrame(decision, async (selected) => {
+    if (hasGap()) {
+      await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
+      return false;
+    }
+    const frame = (selected?.block ?? "") + scribeNotice + context;
+    return frame ? emitAdditionalContext(frame) : allow();
+  });
   const key2 = await localCheckpointKey(cwd, sessionId, "windsurf", transcriptPath, prompt).catch(() => null);
   if (hasGap()) return emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
   if (key2) await takePendingBundle(cwd, "windsurf", { sessionId });
@@ -39124,7 +39161,7 @@ async function main() {
   if (hasGap()) return emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
   if (outcome.bundle?.rendered) {
     const block = buildInlineDeliveryEnvelope(outcome.bundle);
-    const written = await emitAdditionalContext(scribeNotice + block);
+    const written = await emit(block);
     const delivered = written && !outcome.bundle.stale && !outcome.bundle.inline_only && !outcome.bundle.reference_only && outcome.bundle.hook_render?.complete !== false;
     if (delivered && sessionId)
       await markLastResolveDelivered({
@@ -39137,11 +39174,7 @@ async function main() {
       });
     return;
   }
-  if (outcome.stillRunning) {
-    const pending = scribeNotice + buildNoContextLine("resolve_pending");
-    return emitAdditionalContext(pending);
-  }
-  return scribeNotice ? emitAdditionalContext(scribeNotice) : allow();
+  return emit(outcome.stillRunning ? buildNoContextLine("resolve_pending") : "");
 }
 main().catch(async () => {
   await allow();
