@@ -1,6 +1,6 @@
 {
   "name": "@memlin/windsurf-plugin-bundle",
-  "version": "0.1.75",
+  "version": "0.1.76",
   "type": "module",
   "private": true
 }
